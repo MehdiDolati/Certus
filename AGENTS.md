@@ -49,7 +49,7 @@ Dependency rules are **non-negotiable** — architecture tests will fail the bui
 
 - **Solution file**: `Certus.slnx` (XML format, not `.sln`)
 - **Entry point**: `src/Certus.Dashboard/` (Blazor Server, the only runnable project)
-- **6 bounded contexts** in `src/Certus.Domain/`: Market, Strategy, RiskAndPortfolio, Execution, Evaluation, Coordination
+- **Target domain model: 7 logical bounded contexts** in `src/Certus.Domain/`: Research, Market, Strategy, RiskAndPortfolio, Execution, Evaluation, Coordination
 - **SharedKernel**: `src/Certus.Domain/SharedKernel/` — Entity, AggregateRoot, IDomainEvent, Money VO, Symbol VO
 - **Repository pattern**: interfaces in Domain, implementations in Infrastructure
 - **DI wiring**: `src/Certus.Infrastructure/DependencyInjection.cs` + `src/Certus.Dashboard/Program.cs`
@@ -87,6 +87,6 @@ Specs live in `specs/domain/`, `specs/features/`, `specs/architecture/`. Full in
 
 - `specs/README.md` — spec-driven workflow and enforcement checklist
 - `ARCHITECTURE_PLAN.md` — layer rules, bounded contexts, test architecture
-- `SPEC.md` — full spec index (17 specs)
+- `SPEC.md` — full spec index (18 specs)
 - `specs/architecture/clean-architecture.md` — dependency rules detail
-- `specs/architecture/domain-architecture.md` — 6 bounded contexts, aggregate roots
+- `specs/architecture/domain-architecture.md` — 7 bounded contexts, aggregate roots

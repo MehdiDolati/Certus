@@ -53,6 +53,20 @@ flowchart TD
 
 ---
 
+# Research Question
+
+A Research Question records something a human researcher intends to
+investigate. It is distinct from a hypothesis: the question frames an
+investigation, while a hypothesis states a testable proposed explanation or
+relationship.
+
+The initial feature captures one required plain-text question statement and
+its creation identity and timestamp. The Research bounded context owns this
+artifact. Creating a question does not create a hypothesis, establish a
+conclusion, or authorize a strategy.
+
+---
+
 # 1. Research Hypothesis
 
 ## Definition

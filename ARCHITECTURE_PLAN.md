@@ -9,25 +9,27 @@ Infrastructure -> Application, Domain
 Dashboard ───> Application (+ Infrastructure for DI wiring)
 ```
 
-## Bounded Contexts (6)
+## Bounded Contexts (7)
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│  Market          Strategy         Execution                      │
-│  Intelligence ──▶ Design &   ──▶ Trade                          │
-│                  Simulation      Execution                       │
-│       │              │               │                           │
-│       ▼              ▼               ▼                           │
-│  Risk &          Evaluation       Coordination                   │
-│  Portfolio    ◀── & Feedback      (Meta-Agent)                   │
-└─────────────────────────────────────────────────────────────────┘
-                     SharedKernel
+Certus.Domain (one project/assembly initially; logical context boundaries)
+├── Research
+├── Market
+├── Strategy
+├── RiskAndPortfolio
+├── Execution
+├── Evaluation
+├── Coordination
+└── SharedKernel (cross-cutting; depends on no bounded context)
 ```
+
+Research is an approved logical context; its initial implementation is planned in feature `002-research-question`.
 
 ### Context → Aggregate Root Mapping
 
 | Context | Aggregate Root | Key Entities | Agent |
 |---------|---------------|--------------|-------|
+| Research | ResearchQuestion | Question text, creation timestamp | Human researcher (initially) |
 | Market | MarketDataSeries | Signal, PriceBar, TechnicalIndicator | Market Intelligence |
 | Strategy | StrategyDefinition | StrategyParameter, BacktestRun, StrategySlot | Strategy Design |
 | RiskAndPortfolio | Portfolio | RiskLimit, AllocationRule, RiskAssessment | Risk & Portfolio |

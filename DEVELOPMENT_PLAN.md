@@ -2,7 +2,7 @@
 
 ## Project Status: Domain Architecture Restructured
 
-Clean Architecture modular monolith with 6 bounded contexts, TDD, spec-driven development, and full test coverage.
+The existing codebase has six domain contexts. The approved target domain model adds Research as a seventh logical context for research-question ownership; implementation is pending. Certus remains a Clean Architecture modular monolith with TDD and spec-driven development.
 
 ---
 
@@ -11,8 +11,9 @@ Clean Architecture modular monolith with 6 bounded contexts, TDD, spec-driven de
 ```
 Certus.slnx
 ├── src/
-│   ├── Certus.Domain/              # Zero dependencies — 6 bounded contexts + SharedKernel
+│   ├── Certus.Domain/              # Zero dependencies — 7 logical contexts + SharedKernel
 │   │   ├── SharedKernel/           # Base classes, Money, Symbol, IDomainEvent
+│   │   ├── Research/               # Approved context; implementation pending
 │   │   ├── Market/                 # Market Intelligence Context
 │   │   ├── Strategy/               # Strategy Design & Simulation Context
 │   │   ├── RiskAndPortfolio/       # Risk & Portfolio Context
@@ -169,7 +170,7 @@ specs/
 ├── architecture/          # Architecture rules
 │   ├── clean-architecture.md
 │   ├── module-boundaries.md
-│   └── domain-architecture.md   # NEW — 6 bounded contexts design
+│   └── domain-architecture.md   # 7 bounded contexts design
 └── session-log.md         # Prompt tracking
 ```
 

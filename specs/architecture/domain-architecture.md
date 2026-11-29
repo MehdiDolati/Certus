@@ -1,53 +1,63 @@
-# Certus Domain Architecture — Bounded Contexts for Autonomous Agents
+# Certus Domain Architecture — Bounded Contexts
 
 ## Status
 Proposed
 
 ## Overview
 
-This document defines the bounded context architecture for the Certus automated trading platform. The design maps 6 functional units (future autonomous agents) to 6 bounded contexts, structured for a phased evolution: modular monolith (Phase 1) → full DDD with separate DbContexts (Phase 2) → autonomous agent services (Phase 3).
+This document defines the logical bounded contexts for Certus. Contexts express domain ownership and are not a one-to-one map to autonomous agents or deployment units. The initial system remains a modular monolith. On 2026-11-29, the product owner approved adding Research as a seventh context, initially owning research questions.
 
 ---
 
 ## 1. Bounded Context Map
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                        Certus Platform                                  │
-│                                                                         │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐              │
-│  │   Market      │    │   Strategy   │    │  Execution   │              │
-│  │  Intelligence │───▶│   Design &   │───▶│    Trade     │              │
-│  │   Context     │    │  Simulation  │    │  Execution   │              │
-│  └──────────────┘    │   Context    │    │   Context    │              │
-│         │            └──────────────┘    └──────────────┘              │
-│         │                   │                    │                      │
-│         ▼                   ▼                    ▼                      │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐              │
-│  │    Risk &     │    │  Evaluation  │    │   Coordina-  │              │
-│  │   Portfolio   │◀──│  & Feedback  │    │    tion      │              │
-│  │   Context     │    │   Context    │    │   Context    │              │
-│  └──────────────┘    └──────────────┘    └──────────────┘              │
-│                                                                         │
-│  ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─  │
-│                     SharedKernel (Cross-cutting)                        │
-└─────────────────────────────────────────────────────────────────────────┘
+Certus.Domain (one project/assembly initially)
+├── Research
+├── Market
+├── Strategy
+├── RiskAndPortfolio
+├── Execution
+├── Evaluation
+├── Coordination
+└── SharedKernel (cross-cutting; depends on no context)
 ```
 
-### Data Flow (Happy Path)
+These are logical boundaries in the existing deployment, not a commitment to separate projects, databases, services, or agents.
 
-1. **Market Intelligence** gathers data → produces `SignalPublished` events
-2. **Strategy Design** consumes signals → evaluates strategy rules → emits `TradeSignalGenerated`
-3. **Risk & Portfolio** validates risk limits → emits `OrderApproved`
-4. **Trade Execution** places orders → emits `TradeExecuted` / `TradeClosed`
-5. **Evaluation & Feedback** computes performance → emits `PerformanceEvaluated`
-6. **Coordination** orchestrates the cycle, monitors agent health, adjusts parameters
+### Responsibility Map (Not a Runtime Flow)
+
+1. **Research** records the human's research question. Future research artifacts require their own specification and ownership decision.
+2. **Market** manages market data and analysis capabilities.
+3. **Strategy** owns strategy definitions and experimentation capabilities.
+4. **Risk & Portfolio** owns portfolio exposure and risk policy.
+5. **Execution** owns orders, fills, and trade execution records.
+6. **Evaluation** owns evaluation and feedback artifacts.
+7. **Coordination** owns coordination and agent-health records; it does not own research-domain artifacts.
+
+This is a responsibility map, not an instruction to automate the flow or introduce an agent for each context.
 
 ---
 
 ## 2. Bounded Context Designs
 
-### 2.1 Market Intelligence Context
+### 2.1 Research Context
+
+**Responsibility**: Own human-authored research questions. Other research artifacts require their own specification and ownership decision.
+
+**Initial capability**: Create, list, and view a human-authored research question. The initial question is a single required plain-text statement with a stable identity and creation timestamp.
+
+#### Aggregate Root
+
+| Aggregate Root | Description |
+|----------------|-------------|
+| `ResearchQuestion` | A question that records what a researcher intends to investigate; it is not itself a hypothesis, conclusion, or strategy. |
+
+**Ownership boundary**: Research owns the question's domain behavior. It does not own market-data ingestion, strategy definitions, backtest execution, deployment, or agent orchestration. Contexts refer to other contexts by identifiers and communicate through approved contracts/events; they do not depend on Research implementation types.
+
+**Agent mapping**: None required for the initial human-driven workflow.
+
+### 2.2 Market Intelligence Context
 
 **Responsibility**: Market data ingestion, technical/fundamental analysis, signal generation.
 
@@ -112,7 +122,7 @@ public interface ISignalRepository
 
 ---
 
-### 2.2 Strategy Design & Simulation Context
+### 2.3 Strategy Design & Simulation Context
 
 **Responsibility**: Strategy definition, backtesting, simulation, strategy lifecycle management.
 
@@ -195,7 +205,7 @@ The existing `Strategy` entity (with `PortfolioId`, `Weight`, `Type` as string) 
 
 ---
 
-### 2.3 Risk & Portfolio Context
+### 2.4 Risk & Portfolio Context
 
 **Responsibility**: Portfolio management, capital allocation, risk assessment, adaptive risk limits.
 
@@ -281,7 +291,7 @@ The existing `Portfolio` entity is **enriched** but stays in this context:
 
 ---
 
-### 2.4 Trade Execution Context
+### 2.5 Trade Execution Context
 
 **Responsibility**: Order management, trade execution, fill tracking, exchange connectivity, slippage monitoring.
 
@@ -377,7 +387,7 @@ The existing `Trade` entity is **refactored** into a richer aggregate:
 
 ---
 
-### 2.5 Evaluation & Feedback Context
+### 2.6 Evaluation & Feedback Context
 
 **Responsibility**: Performance measurement, reporting, benchmarking, feedback loops, strategy evaluation.
 
@@ -458,7 +468,7 @@ The existing `PerformanceSnapshot` is **absorbed** into this context:
 
 ---
 
-### 2.6 Coordination Context
+### 2.7 Coordination Context
 
 **Responsibility**: Agent orchestration, task scheduling, system health monitoring, inter-agent communication routing.
 
@@ -670,6 +680,7 @@ public enum Currency { USD, EUR, BTC, ETH }
 
 | Entity | Context | Description |
 |--------|---------|-------------|
+| `ResearchQuestion` | Research | Human-authored question that begins a research investigation |
 | `RiskLimit` | Risk & Portfolio | Typed risk constraint per portfolio |
 | `AllocationRule` | Risk & Portfolio | Capital distribution rules |
 | `RiskAssessment` | Risk & Portfolio | Point-in-time risk evaluation |
@@ -828,6 +839,10 @@ src/
 │   │   ├── AssetClass.cs                       # NEW
 │   │   ├── DateRange.cs                        # MOVED from Shared/
 │   │   └── PaginatedResult.cs                  # MOVED from Shared/
+│   │
+│   ├── Research/                               # Research context
+│   │   └── Aggregates/
+│   │       └── ResearchQuestion.cs             # INITIAL — human-authored research question
 │   │
 │   ├── Market/                                 # Market Intelligence Context
 │   │   ├── Aggregates/
@@ -1317,7 +1332,7 @@ public static IServiceCollection AddInfrastructure(this IServiceCollection servi
 
 ### Phase 1B: Context Scaffolding (Week 2-3)
 
-1. Create all 6 context folders under `Domain/`
+1. Create all 7 context folders under `Domain/`, including `Research/`
 2. Move existing entities to their target contexts:
    - `Portfolio` → `RiskAndPortfolio/`
    - `Strategy` → `Strategy/` (rename to `StrategyDefinition`)
@@ -1377,11 +1392,13 @@ public static IServiceCollection AddInfrastructure(this IServiceCollection servi
 | Cross-context DB access creeps in | Medium | Architecture tests enforce context boundaries |
 | Event handler ordering issues | Medium | Phase 1 uses sync dispatch; add ordering in Phase 2 |
 | Performance regression from added abstraction | Low | Profile early; value objects are struct-equivalent |
-| Over-engineering for monolith phase | Medium | Keep UseCases thin; only add what the 6 agents need |
+| Over-engineering for monolith phase | Medium | Keep contexts logical; add only capabilities required by validated user workflows |
 
 ---
 
 ## 13. Architecture Test Rules (New)
+
+Context isolation rules must cover Research as both a source and target context; the following examples illustrate the pattern rather than limit it to one context pair.
 
 ```csharp
 // Add to Certus.ArchitectureTests
@@ -1413,7 +1430,8 @@ public void SharedKernel_Should_Not_Reference_Any_Context()
             "Certus.Domain.RiskAndPortfolio",
             "Certus.Domain.Execution",
             "Certus.Domain.Evaluation",
-            "Certus.Domain.Coordination")
+            "Certus.Domain.Coordination",
+            "Certus.Domain.Research")
         .GetResult();
 
     Assert.True(result.IsSuccessful);

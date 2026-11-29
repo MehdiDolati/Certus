@@ -22,13 +22,15 @@ This roadmap records the scope choices confirmed for the next implementation seq
 
 ## Important alignment note
 
-This roadmap is narrower and differently sequenced than some existing product documents. In particular, [MVP Scope](mvp-scope.md) includes live monitoring and AI assistance in its MVP, while [Feature Map](feature-map.md) places several features in earlier phases than this roadmap does. The [Certus Constitution](../../.specify/memory/constitution.md) also currently restricts new work to six named bounded contexts, which may conflict with the proposed Research, Data, or Improvement Management boundaries.
+This roadmap is narrower and differently sequenced than some existing product documents. In particular, [MVP Scope](mvp-scope.md) includes live monitoring and AI assistance in its MVP, while [Feature Map](feature-map.md) places several features in earlier phases than this roadmap does. The Constitution now permits a dedicated Research context, approved initially for research-question ownership. Ownership of datasets and improvement proposals remains undecided and must not be inferred from that decision.
+
+On 2026-11-29, the product owner authorized planning `002-research-question` against its clarified feature specification and this roadmap's scope only. This does not resolve roadmap authority or product-document conflicts for later features.
 
 Before asking Spec Kit to plan features that depend on these differences:
 
 1. Decide whether this roadmap replaces the conflicting MVP priorities or is only an additional staged roadmap.
 2. Reconcile the product documents that will be treated as authoritative input.
-3. Explicitly resolve the context-boundary question in the architecture guidance and constitution. Do not let a generated plan silently bypass a constitutional rule.
+3. Explicitly resolve context boundaries in the architecture guidance and constitution. Research-question ownership is resolved; do not infer ownership of datasets or improvement proposals, and do not let a generated plan bypass a constitutional rule.
 4. Keep test-first requirements mandatory. The constitution requires tests, even though the task template describes test tasks as optional.
 
 Until these items are resolved, use this document as the proposed sequencing guide, not as permission to ignore binding architecture or development rules.
@@ -81,7 +83,7 @@ Add these capabilities as independent increments. Live execution remains a separ
 **Includes**
 
 - Confirm this roadmap's authority relative to the existing MVP and feature-map documents.
-- Decide which logical context owns research, datasets, and improvement proposals.
+- Research-question ownership is assigned to the dedicated Research context. Resolve dataset and improvement-proposal ownership when a feature depends on those artifacts.
 - Resolve material persistence and dataset-storage questions when a feature depends on them.
 - Identify current implementation that can be reused rather than replaced.
 - Preserve the Spec Kit requirement to review specifications and plans before implementation.

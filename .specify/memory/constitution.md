@@ -1,10 +1,12 @@
 <!--
 Sync Impact Report
-- Version change: (template, no content) -> 1.0.0
-- Modified principles: All placeholders populated from repo governance (AGENTS.md, README, ARCHITECTURE_PLAN)
-- Added sections: Core Principles (5), Architecture Constraints, Development Workflow, Governance, RATIFICATION_DATE/LAST_AMENDED_DATE
+- Version change: 1.0.0 -> 1.1.0
+- Modified principles: Architecture Constraints — add the approved Research bounded context
+- Added sections: none
 - Removed sections: none
-- Follow-up TODOs: RATIFICATION_DATE set to 2026-09-09 (initial adoption date; no prior constitution existed)
+- Approved amendment: On 2026-11-29, the product owner selected a dedicated Research bounded context for research-question ownership.
+- Migration plan: Add Research as a logical module in the existing Domain project/assembly; leave the existing six contexts in place; extend architecture tests to enforce Research isolation before implementing its domain code.
+- Follow-up TODOs: Add the Research namespace and its isolation tests when implementing the feature; assign future research artifacts only through their own specifications.
 -->
 
 # Certus Constitution
@@ -58,8 +60,10 @@ systems and strategy optimization based only on historical backtests MUST NOT be
 
 ## Architecture Constraints
 
-- The system MAY only be extended inside the six bounded contexts: Market, Strategy,
-  RiskAndPortfolio, Execution, Evaluation, Coordination.
+- The system MAY only be extended inside the seven bounded contexts: Research, Market, Strategy,
+  RiskAndPortfolio, Execution, Evaluation, Coordination. Research owns research questions; its
+  initial implementation is a logical module in the existing Domain project, not a separately
+  deployed service. Future research-artifact ownership requires its own specification.
 - Repository interfaces MUST live in Domain; implementations MUST live in Infrastructure.
 - DI wiring MUST follow `src/Certus.Infrastructure/DependencyInjection.cs` plus the Dashboard
   `Program.cs` composition root—no service is registered ad hoc inside a page.
@@ -106,4 +110,4 @@ justified in the review; unexplained complexity is a rejection reason. Runtime d
 guidance lives in `AGENTS.md` and `ARCHITECTURE_PLAN.md`; this Constitution is the binding
 governance source.
 
-**Version**: 1.0.0 | **Ratified**: 2026-09-09 | **Last Amended**: 2026-09-09
+**Version**: 1.1.0 | **Ratified**: 2026-09-09 | **Last Amended**: 2026-11-29
