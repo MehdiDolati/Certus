@@ -40,6 +40,7 @@ Read:
 
 - [MVP Scope](product/mvp-scope.md)
 - [Feature Map](product/feature-map.md)
+- [Epic Roadmap](product/epic-roadmap.md)
 
 These documents define the first implementation scope.
 
