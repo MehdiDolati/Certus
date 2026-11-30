@@ -18,24 +18,24 @@
 ## Formulation and Evidence Quality
 
 - [ ] CHK005 Are the eleven Question / Observation sections defined once, in a consistent order, across the spec and data model?
-- [ ] CHK006 Can each quality-gate condition be assessed from the response contract, including exact raw-input preservation and one primary question per draft?
+- [ ] CHK006 Are validation requirements distinct and testable for non-approvable `NeedsClarification` proposals versus `ReadyForReview`, including structure, raw-input/provenance checks, and full quality-gate conditions?
 - [ ] CHK007 Are evidence categories, provenance, source naming, user-reported claims, assumptions, interpretations, and unknowns distinguishable and testable?
 - [ ] CHK008 Does the spec clearly distinguish independent questions that need separate drafts from related questions retained as related inquiries?
-- [ ] CHK009 Is the expected behavior defined when an agent response is malformed, incomplete, or fails the quality gate?
+- [ ] CHK009 Is behavior defined for malformed or structurally incomplete responses, other quality-gate failures, and structurally complete proposals with unresolved facts that should remain non-approvable `NeedsClarification`?
 
 ## Draft Approval and Persistence
 
 - [ ] CHK010 Is it explicit whether an unapproved proposal may be retained as a conversation-message payload while remaining a non-artifact?
-- [ ] CHK011 Does approval require the researcher to confirm both artifact identity and storage location, and is rejection behavior defined without creating an artifact?
+- [ ] CHK011 Does approval require the researcher to confirm artifact identity and a trimmed 1–200-character logical storage-location label that is never treated as a path, with rejection behavior defined without creating an artifact?
 - [ ] CHK012 Are duplicate approval, partial persistence failure, and the relationship between a proposal and its resulting artifact specified?
 - [ ] CHK013 Is the source-question relationship clear, including the guarantee that approval never overwrites or mutates the source question?
 
 ## Shared Context and Provider Boundary
 
-- [ ] CHK014 Are supported file formats, encoding, per-file size limits, URL media types, and response-size limits consistent across the spec, plan, and UI requirements?
+- [ ] CHK014 Are supported file formats, encoding, per-file and aggregate source limits, URL media types, response-size limits, and over-limit behavior consistent across the spec, plan, and UI requirements?
 - [ ] CHK015 Are URL-fetching constraints sufficient and testable, including redirect/address validation, timeouts, and the prohibition on crawling or discovering sources?
 - [ ] CHK016 Is the provider-neutral boundary's owner and deployment prerequisite clear, including what happens when no concrete adapter is registered?
-- [ ] CHK017 Is the disclosure timing clear before any user-shared message, file, or fetched link content is sent to the configured provider?
+- [ ] CHK017 Does disclosure identify messages, an optional source question, and selected files or linked content before any of them are sent to the configured provider?
 - [ ] CHK018 Are local retention and access expectations for uploaded files and fetched-content snapshots specified, including whether any deletion workflow is intentionally excluded?
 
 ## Failure Handling and Verification
@@ -47,5 +47,5 @@
 ## Notes
 
 - All items are unchecked for reviewer evaluation; checkbox state describes requirements quality, not implementation completion.
-- No `tasks.md` exists yet, so implementation task coverage and sequencing are not assessed by this checklist.
+- `tasks.md` now exists; implementation task coverage and sequencing are assessed there. Checklist markers remain reviewer-owned and must not be inferred from task generation.
 - Keep `checklists/requirements.md`, if later created by the Spec Kit clarification workflow, separate from this custom reviewer checklist.

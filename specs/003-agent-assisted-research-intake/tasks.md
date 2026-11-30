@@ -20,9 +20,9 @@ description: "Implementation tasks for agent-assisted research intake"
 
 ## Phase 1: Setup
 
-**Purpose**: Add feature configuration to the existing Dashboard without introducing a new project or service.
+**Purpose**: Define and test the default storage-root contract before adding feature configuration.
 
-- [ ] T001 [P] Add the default research-content storage-root setting under `ResearchIntake` in `src/Certus.Dashboard/appsettings.json`.
+- [ ] T001 [P] Add failing configuration tests for AC-019 and AC-021 in `tests/Certus.Infrastructure.Tests/Research/ResearchIntakeConfigurationTests.cs`: verify missing/blank configuration fails clearly and the default `AppData/research-intake` resolves against the Dashboard content root; verify the expected initial failures before adding the default or options validation.
 
 ---
 
@@ -32,8 +32,11 @@ description: "Implementation tasks for agent-assisted research intake"
 
 **Checkpoint**: Complete these boundaries before implementing the user story.
 
-- [ ] T002 Bind `ResearchIntake` configuration to an options type and validate the storage-root setting in `src/Certus.Infrastructure/Research/ResearchIntakeOptions.cs` and `src/Certus.Infrastructure/DependencyInjection.cs`.
-- [ ] T003 [P] Define provider-neutral agent and shared-context ports plus typed turn/result DTOs in `src/Certus.Application/Research/Ports/IQuestionFormulationAgent.cs`, `src/Certus.Application/Research/Ports/IResearchSharedContextProcessor.cs`, `src/Certus.Application/Research/DTOs/QuestionFormulationRequest.cs`, `src/Certus.Application/Research/DTOs/QuestionFormulationResult.cs`, `src/Certus.Application/Research/DTOs/QuestionFormulationDraft.cs`, and `src/Certus.Application/Research/DTOs/ResearchSharedContextDto.cs`.
+- **Foundational test-first and approval gate**: Write T001 and T002 from AC-019, AC-021, AC-014, and AC-015; verify their expected initial failures and obtain explicit test approval before starting T003, T004, or T005. T002 is an API-contract test: missing contract types are its initial compile-time red; cancellation behavior is tested at the service boundary in T009.
+- [ ] T002 [P] Add provider-boundary API-contract tests for AC-014 and AC-015 in `tests/Certus.Application.Tests/Research/QuestionFormulationPortTests.cs`: `QuestionFormulationPort_Request_Should_IncludeForexContext`, `QuestionFormulationPort_Request_Should_SeparateSharedContextFromInstructions`; verify the expected missing-contract compile failure before defining the production ports and DTOs, then run the assertions once T005 defines those contracts.
+- [ ] T003 [P] Set `ResearchIntake:StorageRoot` to `AppData/research-intake` (resolved relative to the Dashboard content root) in `src/Certus.Dashboard/appsettings.json`.
+- [ ] T004 Bind `ResearchIntake` configuration to an options type, resolve relative `StorageRoot` values against `IHostEnvironment.ContentRootPath` using cross-platform path APIs, and validate missing/blank configuration in `src/Certus.Infrastructure/Research/ResearchIntakeOptions.cs` and `src/Certus.Infrastructure/DependencyInjection.cs`; make T001 pass and report invalid configuration without a silent fallback.
+- [ ] T005 [P] Define provider-neutral agent and shared-context ports plus typed turn/result DTOs in `src/Certus.Application/Research/Ports/IQuestionFormulationAgent.cs`, `src/Certus.Application/Research/Ports/IResearchSharedContextProcessor.cs`, `src/Certus.Application/Research/DTOs/QuestionFormulationRequest.cs`, `src/Certus.Application/Research/DTOs/QuestionFormulationResult.cs`, `src/Certus.Application/Research/DTOs/QuestionFormulationDraft.cs`, `src/Certus.Application/Research/DTOs/ResearchSharedContextDto.cs`, and `src/Certus.Application/Research/DTOs/ResearchMarketContext.cs`; include `Forex` on every request, keep explicitly selected shared context in a distinct untrusted-data field, propagate cancellation, and make T002 pass.
 
 ---
 
@@ -47,41 +50,43 @@ description: "Implementation tasks for agent-assisted research intake"
 
 > Write these tests first and verify they fail for the expected reasons. Use fakes for the agent and HTTP responses; do not call a live provider or external URL.
 
-- [ ] T004 [P] [US1] Add creation, lifecycle, initial-input, outcome, and resume invariant tests for `ResearchConversation` in `tests/Certus.Domain.Tests/Research/ResearchConversationTests.cs`.
-- [ ] T005 [P] [US1] Add artifact-content, evidence-provenance, related-question, and approval-invariant tests in `tests/Certus.Domain.Tests/Research/QuestionObservationArtifactTests.cs`.
-- [ ] T006 [P] [US1] Add formulation response tests for exact raw input, eleven sections, quality-gate rejection, focused clarification, and independent proposals in `tests/Certus.Application.Tests/Research/QuestionFormulationAgentTests.cs`.
-- [ ] T007 [P] [US1] Add conversation-service tests for create, send, resume, no-go outcome, individual approval, source-question preservation, and failure handling in `tests/Certus.Application.Tests/Research/ResearchConversationServiceTests.cs`.
-- [ ] T008 [P] [US1] Add EF repository round-trip, ordering, relationship, and persistence-failure tests in `tests/Certus.Infrastructure.Tests/Persistence/Research/ResearchConversationRepositoryTests.cs`.
-- [ ] T009 [P] [US1] Add artifact approval, source-question immutability, transaction, and duplicate-approval tests in `tests/Certus.Infrastructure.Tests/Persistence/Research/QuestionObservationArtifactRepositoryTests.cs`.
-- [ ] T010 [P] [US1] Add local shared-content tests for accepted text/Markdown, limits, generated storage keys, hashing, unsupported content, and restart-readable references in `tests/Certus.Infrastructure.Tests/Research/ResearchSharedContextStorageTests.cs`.
-- [ ] T011 [P] [US1] Add URL-fetch tests for HTTP(S)-only input, supported media types, the 15-second timeout, 2 MiB response cap, five-redirect maximum, redirect revalidation, and private/loopback/link-local address rejection in `tests/Certus.Infrastructure.Tests/Research/ResearchUrlFetcherTests.cs`.
-- [ ] T012 [P] [US1] Add component tests for conversation start, provider disclosure, ordered messages, context sharing, proposal review, resume, no-go outcome, and visible failures in `tests/Certus.ComponentTests/Research/ResearchConversationTests.cs`.
-- [ ] T013 [P] [US1] Add fresh-scope and host-restart persistence tests for conversations, proposals, context references, and approved artifacts in `tests/Certus.IntegrationTests/Research/ResearchConversationIntegrationTests.cs`.
-- [ ] T014 [P] [US1] Extend bounded-context isolation tests for Research and SharedKernel in `tests/Certus.ArchitectureTests/DependencyRuleTests.cs`.
+**Test-first and approval gate**: Write T006–T016 from the acceptance criteria; review and approve all tests before implementation, and verify expected red results for every test before T017–T037. T016 must fail because the new Research aggregate types are absent, then pass after their implementation while verifying architecture boundaries. `[P]` markers on implementation tasks permit parallel work only after approval and the test-first gate.
+
+- [ ] T006 [P] [US1] Add creation, lifecycle, initial-input, outcome, resume, and shared-context aggregate-limit invariant tests for `ResearchConversation` in `tests/Certus.Domain.Tests/Research/ResearchConversationTests.cs`.
+- [ ] T007 [P] [US1] Add artifact-content, evidence-provenance, related-question, approval-invariant, and 1–200-character logical storage-location validation tests in `tests/Certus.Domain.Tests/Research/QuestionObservationArtifactTests.cs`.
+- [ ] T008 [P] [US1] Add formulation response tests for exact raw input, eleven sections, quality-gate rejection, malformed-response retry behavior, independent proposals, a non-approvable `NeedsClarification` proposal, and updating that proposal to `ReadyForReview` only after a valid answer passes the quality gate, in `tests/Certus.Application.Tests/Research/QuestionFormulationAgentTests.cs`.
+- [ ] T009 [P] [US1] Add conversation-service tests for create, send, resume with pending proposals, no-go outcome, individual approval and rejection of approval while readiness is `NeedsClarification`, source-question preservation, only explicitly selected context in agent requests, cancellation propagation to agent/context ports, rejection at the 10-reference/10-MiB conversation limits without truncation, adapter-budget failure handling, and other operation failures in `tests/Certus.Application.Tests/Research/ResearchConversationServiceTests.cs`.
+- [ ] T010 [P] [US1] Add EF repository round-trip, ordering, relationship, and persistence-failure tests in `tests/Certus.Infrastructure.Tests/Persistence/Research/ResearchConversationRepositoryTests.cs`.
+- [ ] T011 [P] [US1] Add artifact approval, source-question immutability, transaction, and duplicate-approval tests in `tests/Certus.Infrastructure.Tests/Persistence/Research/QuestionObservationArtifactRepositoryTests.cs`.
+- [ ] T012 [P] [US1] Add local shared-content tests for accepted text/Markdown, per-file limits, generated storage keys, hashing, unsupported content, restart-readable references, and a configured root path occupied by a regular file failing visibly without fallback before content is accepted in `tests/Certus.Infrastructure.Tests/Research/ResearchSharedContextStorageTests.cs`.
+- [ ] T013 [P] [US1] Add URL-fetch tests for HTTP(S)-only input, supported media types, the 15-second timeout, 2 MiB response cap, five-redirect maximum, every A/AAAA answer being globally routable, connecting only through vetted resolutions, redirect revalidation, and fail-closed behavior on resolution changes in `tests/Certus.Infrastructure.Tests/Research/ResearchUrlFetcherTests.cs`.
+- [ ] T014 [P] [US1] Add component tests for conversation start, displayed Forex context, provider disclosure of messages, optional source-question content, and selected shared content, ordered messages, context sharing, displayed aggregate limits, logical-location validation errors, clarification blockers that disable approval, proposal review, resume, no-go outcome, and visible invalid-response/operation failures in `tests/Certus.ComponentTests/Research/ResearchConversationTests.cs`.
+- [ ] T015 [P] [US1] Add fresh-scope and host-restart persistence tests for conversations, proposals including readiness/review status, context references, and approved artifacts in `tests/Certus.IntegrationTests/Research/ResearchConversationIntegrationTests.cs`.
+- [ ] T016 [P] [US1] Add `ResearchDomain_FeatureAggregates_Should_ExistInResearchContext` to assert by reflection that `ResearchConversation` and `QuestionObservationArtifact` exist in the Research assembly, plus `ResearchDomain_Should_NotDependOnOtherBoundedContexts` and `SharedKernel_Should_NotDependOnResearch` for AC-020 in `tests/Certus.ArchitectureTests/DependencyRuleTests.cs`; verify the expected initial failure for the missing aggregate types before implementation.
 
 ### Implementation for User Story 1
 
-- [ ] T015 [P] [US1] Implement ordered message and reviewable proposal entities, the typed formulation-content value object, and their enums in `src/Certus.Domain/Research/Entities/ResearchConversationMessage.cs`, `src/Certus.Domain/Research/Entities/ResearchConversationProposal.cs`, `src/Certus.Domain/Research/ValueObjects/QuestionObservationContent.cs`, `src/Certus.Domain/Research/Enums/ResearchConversationMessageRole.cs`, `src/Certus.Domain/Research/Enums/FormulationReadiness.cs`, `src/Certus.Domain/Research/Enums/ProposalReviewStatus.cs`, and `src/Certus.Domain/Research/Enums/EvidenceProvenance.cs`; use the canonical constraints in `data-model.md` for `ResearchConversationMessage.Id`, `ResearchConversationMessage.ConversationId`, `ResearchConversationMessage.Sequence`, `ResearchConversationMessage.Role`, `ResearchConversationMessage.Content`, `ResearchConversationMessage.CreatedAt`, `ResearchConversationMessage.Proposals`, `ResearchConversationProposal.ProposalId`, `ResearchConversationProposal.ConversationId`, `ResearchConversationProposal.MessageId`, `ResearchConversationProposal.Payload`, `ResearchConversationProposal.Readiness`, `ResearchConversationProposal.BlockingClarification`, `ResearchConversationProposal.ReviewStatus`, `ResearchConversationProposal.ApprovedArtifactId`, `QuestionObservationContent.RawInput`, `QuestionObservationContent.CoreObservationQuestion`, `QuestionObservationContent.Context`, `QuestionObservationContent.EvidenceItems`, `QuestionObservationContent.AssumptionsInterpretations`, `QuestionObservationContent.Unknowns`, `QuestionObservationContent.PrimaryResearchQuestion`, `QuestionObservationContent.RelatedQuestions`, `QuestionObservationContent.Scope`, `QuestionObservationContent.OpenClarifications`, `QuestionObservationEvidence.Claim`, `QuestionObservationEvidence.Provenance`, and `QuestionObservationEvidence.SourceReference`.
-- [ ] T016 [P] [US1] Implement `SharedContextReference` and its kind/extraction-status enums in `src/Certus.Domain/Research/Entities/SharedContextReference.cs`, `src/Certus.Domain/Research/Enums/SharedContextKind.cs`, and `src/Certus.Domain/Research/Enums/ContentExtractionStatus.cs`; use the canonical constraints in `data-model.md` for `SharedContextReference.Id`, `SharedContextReference.ConversationId`, `SharedContextReference.Kind`, `SharedContextReference.DisplayName`, `SharedContextReference.OriginalUrl`, `SharedContextReference.StorageKey`, `SharedContextReference.MediaType`, `SharedContextReference.SizeBytes`, `SharedContextReference.ContentHash`, `SharedContextReference.ExtractionStatus`, and `SharedContextReference.CreatedAt`.
-- [ ] T017 [US1] Implement the `ResearchConversation` aggregate and lifecycle enums in `src/Certus.Domain/Research/Aggregates/ResearchConversation.cs`, `src/Certus.Domain/Research/Enums/ResearchConversationStatus.cs`, and `src/Certus.Domain/Research/Enums/ResearchConversationOutcome.cs`; use the canonical constraints in `data-model.md` for `ResearchConversation.Id`, `ResearchConversation.SourceQuestionId`, `ResearchConversation.Status`, `ResearchConversation.Outcome`, `ResearchConversation.OutcomeRationale`, `ResearchConversation.InitialRawInput`, `ResearchConversation.CreatedAt`, `ResearchConversation.UpdatedAt`, `ResearchConversation.Messages`, and `ResearchConversation.SharedContextReferences`.
-- [ ] T018 [US1] Implement evidence and related-question child entities in `src/Certus.Domain/Research/Entities/FormulationEvidence.cs` and `src/Certus.Domain/Research/Entities/RelatedResearchQuestion.cs`; use the canonical constraints in `data-model.md` for `FormulationEvidence.Id`, `FormulationEvidence.ArtifactId`, `FormulationEvidence.Claim`, `FormulationEvidence.Provenance`, `FormulationEvidence.SourceReference`, `RelatedResearchQuestion.Id`, `RelatedResearchQuestion.ArtifactId`, and `RelatedResearchQuestion.QuestionText`.
-- [ ] T019 [US1] Implement the approved `QuestionObservationArtifact` aggregate with `QuestionObservationContent` in `src/Certus.Domain/Research/Aggregates/QuestionObservationArtifact.cs`; use the canonical constraints in `data-model.md` for `QuestionObservationArtifact.Id`, `QuestionObservationArtifact.ArtifactName`, `QuestionObservationArtifact.SourceConversationId`, `QuestionObservationArtifact.ProposalId`, `QuestionObservationArtifact.SourceQuestionId`, `QuestionObservationArtifact.StorageLocation`, `QuestionObservationArtifact.ApprovedAt`, and `QuestionObservationArtifact.Content`.
-- [ ] T020 [US1] Add repository contracts for conversation and artifact persistence in `src/Certus.Domain/Research/Repositories/IResearchConversationRepository.cs` and `src/Certus.Domain/Research/Repositories/IQuestionObservationArtifactRepository.cs`.
-- [ ] T021 [US1] Implement formulation-shape and quality-gate validation in `src/Certus.Application/Research/QuestionFormulationQualityGate.cs`, including verbatim `Raw Input`, all required sections, provenance distinctions, one primary question, and rejection of out-of-scope claims.
-- [ ] T022 [US1] Implement the Research conversation application service and its interface in `src/Certus.Application/Research/ResearchConversationService.cs` and `src/Certus.Application/Research/IResearchConversationService.cs` for create, message, shared-context, resume, outcome, and per-proposal approval/rejection operations.
-- [ ] T023 [P] [US1] Add EF configurations for conversations, messages, proposals, and shared-context references in `src/Certus.Infrastructure/Persistence/Configurations/Research/ResearchConversationConfiguration.cs`, `src/Certus.Infrastructure/Persistence/Configurations/Research/ResearchConversationMessageConfiguration.cs`, `src/Certus.Infrastructure/Persistence/Configurations/Research/ResearchConversationProposalConfiguration.cs`, and `src/Certus.Infrastructure/Persistence/Configurations/Research/SharedContextReferenceConfiguration.cs`.
-- [ ] T024 [P] [US1] Add EF configurations for Question / Observation artifacts, evidence, and related questions in `src/Certus.Infrastructure/Persistence/Configurations/Research/QuestionObservationArtifactConfiguration.cs`, `src/Certus.Infrastructure/Persistence/Configurations/Research/FormulationEvidenceConfiguration.cs`, and `src/Certus.Infrastructure/Persistence/Configurations/Research/RelatedResearchQuestionConfiguration.cs`, including the unique `(SourceConversationId, ProposalId)` constraint and restrictive source-question relationship.
-- [ ] T025 [US1] Add Research conversation, proposal, shared-context, and artifact DbSets to `src/Certus.Infrastructure/Persistence/CertusDbContext.cs`.
-- [ ] T026 [US1] Implement the Research conversation and artifact repositories in `src/Certus.Infrastructure/Persistence/Repositories/Research/ResearchConversationRepository.cs` and `src/Certus.Infrastructure/Persistence/Repositories/Research/QuestionObservationArtifactRepository.cs`, preserving atomic approval and explicit persistence failures.
-- [ ] T027 [US1] Implement local shared-file storage and text/Markdown validation in `src/Certus.Infrastructure/Research/LocalResearchContentStore.cs` and `src/Certus.Infrastructure/Research/ResearchSharedContextProcessor.cs`; enforce the documented formats and limits, retain content until manual storage-root removal, use opaque generated storage keys, and persist hashes/metadata without deriving paths from filenames.
-- [ ] T028 [US1] Implement bounded HTTP(S) retrieval in `src/Certus.Infrastructure/Research/ResearchUrlFetcher.cs`; fetch only researcher-supplied URLs, enforce a 15-second total timeout and five-redirect maximum, revalidate redirects and resolved addresses, and reject private/local destinations and unsupported media.
-- [ ] T029 [US1] Add an explicit unavailable-agent implementation in `src/Certus.Infrastructure/Research/UnavailableQuestionFormulationAgent.cs` so missing provider registration fails visibly instead of fabricating a response.
-- [ ] T030 [US1] Generate the EF migration for Research conversations, proposals, shared context, and Question / Observation artifacts under `src/Certus.Infrastructure/Migrations/`.
-- [ ] T031 [US1] Register Research repositories, services, shared-content adapters, options, and the explicit unavailable-agent default at `src/Certus.Infrastructure/DependencyInjection.cs` and `src/Certus.Dashboard/Program.cs`, allowing a deployment-supplied agent implementation to replace the default.
-- [ ] T032 [P] [US1] Add the conversation list and standalone-create route in `src/Certus.Dashboard/Components/Pages/ResearchConversations.razor`, including status, empty, loading, and retrieval-failure states.
-- [ ] T033 [P] [US1] Add the conversation detail route in `src/Certus.Dashboard/Components/Pages/ResearchConversationDetail.razor`, including disclosure before provider submission, ordered messages, text/Markdown and URL sharing, clarification, proposal rendering, per-proposal approval/rejection, resume, and visible operation failures.
-- [ ] T034 [P] [US1] Add navigation to conversations and a “start conversation” action from an existing question in `src/Certus.Dashboard/Components/Layout/NavMenu.razor` and `src/Certus.Dashboard/Components/Pages/ResearchQuestionDetail.razor`, passing the source-question ID without mutating the question.
-- [ ] T035 [P] [US1] Configure `CustomWebApplicationFactory` with the deterministic agent fake and an isolated shared-content root in `tests/Certus.IntegrationTests/CustomWebApplicationFactory.cs`.
+- [ ] T017 [P] [US1] Implement ordered message and reviewable proposal entities, the typed formulation-content value object, and their enums in `src/Certus.Domain/Research/Entities/ResearchConversationMessage.cs`, `src/Certus.Domain/Research/Entities/ResearchConversationProposal.cs`, `src/Certus.Domain/Research/ValueObjects/QuestionObservationContent.cs`, `src/Certus.Domain/Research/Enums/ResearchConversationMessageRole.cs`, `src/Certus.Domain/Research/Enums/FormulationReadiness.cs`, `src/Certus.Domain/Research/Enums/ProposalReviewStatus.cs`, and `src/Certus.Domain/Research/Enums/EvidenceProvenance.cs`; use the canonical constraints in `data-model.md` for `ResearchConversationMessage.Id`, `ResearchConversationMessage.ConversationId`, `ResearchConversationMessage.Sequence`, `ResearchConversationMessage.Role`, `ResearchConversationMessage.Content`, `ResearchConversationMessage.CreatedAt`, `ResearchConversationMessage.Proposals`, `ResearchConversationProposal.ProposalId`, `ResearchConversationProposal.ConversationId`, `ResearchConversationProposal.MessageId`, `ResearchConversationProposal.Payload`, `ResearchConversationProposal.Readiness`, `ResearchConversationProposal.BlockingClarification`, `ResearchConversationProposal.ReviewStatus`, `ResearchConversationProposal.ApprovedArtifactId`, `QuestionObservationContent.RawInput`, `QuestionObservationContent.CoreObservationQuestion`, `QuestionObservationContent.Context`, `QuestionObservationContent.EvidenceItems`, `QuestionObservationContent.AssumptionsInterpretations`, `QuestionObservationContent.Unknowns`, `QuestionObservationContent.PrimaryResearchQuestion`, `QuestionObservationContent.RelatedQuestions`, `QuestionObservationContent.Scope`, `QuestionObservationContent.OpenClarifications`, `QuestionObservationEvidence.Claim`, `QuestionObservationEvidence.Provenance`, and `QuestionObservationEvidence.SourceReference`.
+- [ ] T018 [P] [US1] Implement `SharedContextReference` and its kind/extraction-status enums in `src/Certus.Domain/Research/Entities/SharedContextReference.cs`, `src/Certus.Domain/Research/Enums/SharedContextKind.cs`, and `src/Certus.Domain/Research/Enums/ContentExtractionStatus.cs`; use the canonical constraints in `data-model.md` for `SharedContextReference.Id`, `SharedContextReference.ConversationId`, `SharedContextReference.Kind`, `SharedContextReference.DisplayName`, `SharedContextReference.OriginalUrl`, `SharedContextReference.StorageKey`, `SharedContextReference.MediaType`, `SharedContextReference.SizeBytes`, `SharedContextReference.ContentHash`, `SharedContextReference.ExtractionStatus`, and `SharedContextReference.CreatedAt`.
+- [ ] T019 [US1] Implement the `ResearchConversation` aggregate and lifecycle enums in `src/Certus.Domain/Research/Aggregates/ResearchConversation.cs`, `src/Certus.Domain/Research/Enums/ResearchConversationStatus.cs`, and `src/Certus.Domain/Research/Enums/ResearchConversationOutcome.cs`; enforce at most 10 shared-context references and 10 MiB of combined source bytes, and use the canonical constraints in `data-model.md` for `ResearchConversation.Id`, `ResearchConversation.SourceQuestionId`, `ResearchConversation.Status`, `ResearchConversation.Outcome`, `ResearchConversation.OutcomeRationale`, `ResearchConversation.InitialRawInput`, `ResearchConversation.CreatedAt`, `ResearchConversation.UpdatedAt`, `ResearchConversation.Messages`, and `ResearchConversation.SharedContextReferences`.
+- [ ] T020 [US1] Implement evidence and related-question child entities in `src/Certus.Domain/Research/Entities/FormulationEvidence.cs` and `src/Certus.Domain/Research/Entities/RelatedResearchQuestion.cs`; use the canonical constraints in `data-model.md` for `FormulationEvidence.Id`, `FormulationEvidence.ArtifactId`, `FormulationEvidence.Claim`, `FormulationEvidence.Provenance`, `FormulationEvidence.SourceReference`, `RelatedResearchQuestion.Id`, `RelatedResearchQuestion.ArtifactId`, and `RelatedResearchQuestion.QuestionText`.
+- [ ] T021 [US1] Implement the approved `QuestionObservationArtifact` aggregate with scalar section fields and normalized evidence/related-question children in `src/Certus.Domain/Research/Aggregates/QuestionObservationArtifact.cs`; validate and trim `StorageLocation` as a 1–200-character logical label that is never used as a path, map a proposal's `QuestionObservationContent` at approval, and use the canonical constraints in `data-model.md` for `QuestionObservationArtifact.Id`, `QuestionObservationArtifact.ArtifactName`, `QuestionObservationArtifact.SourceConversationId`, `QuestionObservationArtifact.ProposalId`, `QuestionObservationArtifact.SourceQuestionId`, `QuestionObservationArtifact.StorageLocation`, `QuestionObservationArtifact.ApprovedAt`, `QuestionObservationArtifact.RawInput`, `QuestionObservationArtifact.CoreObservationQuestion`, `QuestionObservationArtifact.Context`, `QuestionObservationArtifact.EvidenceItems`, `QuestionObservationArtifact.AssumptionsInterpretations`, `QuestionObservationArtifact.Unknowns`, `QuestionObservationArtifact.PrimaryResearchQuestion`, `QuestionObservationArtifact.RelatedQuestions`, `QuestionObservationArtifact.Scope`, and `QuestionObservationArtifact.OpenClarifications`.
+- [ ] T022 [US1] Add repository contracts for conversation and artifact persistence in `src/Certus.Domain/Research/Repositories/IResearchConversationRepository.cs` and `src/Certus.Domain/Research/Repositories/IQuestionObservationArtifactRepository.cs`.
+- [ ] T023 [US1] Implement formulation-shape and quality-gate validation in `src/Certus.Application/Research/QuestionFormulationQualityGate.cs`, including verbatim `Raw Input`, all required sections, provenance distinctions, one primary question, and rejection of independently sourced or untraceable claims. Reject malformed responses, responses missing required section structure, and otherwise invalid responses without creating proposals or completing conversations; retain an otherwise valid, structurally complete proposal with unresolved facts that block safe formulation as non-approvable `NeedsClarification`, and allow it to become `ReadyForReview` only after a valid answer passes the full quality gate.
+- [ ] T024 [US1] Implement the Research conversation application service and its interface in `src/Certus.Application/Research/ResearchConversationService.cs` and `src/Certus.Application/Research/IResearchConversationService.cs` for create, message, shared-context, Forex context, resume, outcome, per-proposal approval/rejection, and cancellation propagation.
+- [ ] T025 [P] [US1] Add EF configurations for conversations, messages, proposals, and shared-context references in `src/Certus.Infrastructure/Persistence/Configurations/Research/ResearchConversationConfiguration.cs`, `src/Certus.Infrastructure/Persistence/Configurations/Research/ResearchConversationMessageConfiguration.cs`, `src/Certus.Infrastructure/Persistence/Configurations/Research/ResearchConversationProposalConfiguration.cs`, and `src/Certus.Infrastructure/Persistence/Configurations/Research/SharedContextReferenceConfiguration.cs`.
+- [ ] T026 [P] [US1] Add EF configurations for Question / Observation artifacts, evidence, and related questions in `src/Certus.Infrastructure/Persistence/Configurations/Research/QuestionObservationArtifactConfiguration.cs`, `src/Certus.Infrastructure/Persistence/Configurations/Research/FormulationEvidenceConfiguration.cs`, and `src/Certus.Infrastructure/Persistence/Configurations/Research/RelatedResearchQuestionConfiguration.cs`, including the unique `(SourceConversationId, ProposalId)` constraint, restrictive source-question relationship, and 200-character maximum for `QuestionObservationArtifact.StorageLocation`.
+- [ ] T027 [US1] Add Research conversation, proposal, shared-context, and artifact DbSets to `src/Certus.Infrastructure/Persistence/CertusDbContext.cs`.
+- [ ] T028 [US1] Implement the Research conversation and artifact repositories in `src/Certus.Infrastructure/Persistence/Repositories/Research/ResearchConversationRepository.cs` and `src/Certus.Infrastructure/Persistence/Repositories/Research/QuestionObservationArtifactRepository.cs`, preserving atomic approval and explicit persistence failures.
+- [ ] T029 [US1] Implement local shared-file storage and text/Markdown validation in `src/Certus.Infrastructure/Research/LocalResearchContentStore.cs` and `src/Certus.Infrastructure/Research/ResearchSharedContextProcessor.cs`; enforce the documented formats and limits, report root initialization/write failures before accepting or submitting content without falling back, retain content until manual storage-root removal, use opaque generated storage keys, and persist hashes/metadata without deriving paths from filenames.
+- [ ] T030 [US1] Implement bounded HTTP(S) retrieval in `src/Certus.Infrastructure/Research/ResearchUrlFetcher.cs`; fetch only researcher-supplied URLs, enforce a 15-second total timeout and five-redirect maximum, reject any non-globally-routable A/AAAA answer, connect only to the vetted resolution, revalidate each redirect before connecting, fail closed on resolution changes, and reject unsupported media.
+- [ ] T031 [US1] Add an explicit unavailable-agent implementation in `src/Certus.Infrastructure/Research/UnavailableQuestionFormulationAgent.cs` so missing provider registration fails visibly instead of fabricating a response.
+- [ ] T032 [US1] Generate the EF migration for Research conversations, proposals, shared context, and Question / Observation artifacts under `src/Certus.Infrastructure/Migrations/`.
+- [ ] T033 [US1] Register Research repositories, services, shared-content adapters, and the explicit unavailable-agent default at `src/Certus.Infrastructure/DependencyInjection.cs` and `src/Certus.Dashboard/Program.cs`, using the validated configuration established by T004 and allowing a deployment-supplied agent implementation to replace the default.
+- [ ] T034 [P] [US1] Add the conversation list and standalone-create route in `src/Certus.Dashboard/Components/Pages/ResearchConversations.razor`, including displayed Forex context, status, empty, loading, and retrieval-failure states.
+- [ ] T035 [P] [US1] Add the conversation detail route in `src/Certus.Dashboard/Components/Pages/ResearchConversationDetail.razor`, including displayed Forex context, disclosure of messages/source question/selected content before provider submission, visible shared-context limits and failures, ordered messages, text/Markdown and URL sharing, clarification, proposal rendering, per-proposal approval/rejection with logical-location validation, resume, and visible invalid-response/operation failures.
+- [ ] T036 [P] [US1] Add navigation to conversations and a “start conversation” action from an existing question in `src/Certus.Dashboard/Components/Layout/NavMenu.razor` and `src/Certus.Dashboard/Components/Pages/ResearchQuestionDetail.razor`, passing the source-question ID without mutating the question.
+- [ ] T037 [P] [US1] Configure `CustomWebApplicationFactory` with the deterministic agent fake and an isolated shared-content root in `tests/Certus.IntegrationTests/CustomWebApplicationFactory.cs`.
 
 **Checkpoint**: The complete P1 conversation workflow is independently testable with a deterministic agent. A live provider-backed run remains dependent on the deployment-supplied adapter described in `research.md`.
 
@@ -91,9 +96,9 @@ description: "Implementation tasks for agent-assisted research intake"
 
 **Purpose**: Verify documentation, security boundaries, architecture, and release test order across the completed story.
 
-- [ ] T036 Update `specs/003-agent-assisted-research-intake/quickstart.md` with the final routes, configuration keys, persistence table names, and any implementation-time refinements to the documented manual journey.
-- [ ] T037 Run the documented CI test sequence from `AGENTS.md` and resolve failures in the affected `tests/Certus.Domain.Tests/`, `tests/Certus.Application.Tests/`, `tests/Certus.Infrastructure.Tests/`, `tests/Certus.IntegrationTests/`, and `tests/Certus.ArchitectureTests/` projects.
-- [ ] T038 Execute the SQL Server durability and manual conversation checks in `specs/003-agent-assisted-research-intake/quickstart.md` when a deployment-supplied agent adapter is available; otherwise verify the explicit unavailable-agent path and record the external prerequisite.
+- [ ] T038 Update `specs/003-agent-assisted-research-intake/quickstart.md` with the final routes, configuration keys, persistence table names, and any implementation-time refinements to the documented manual journey.
+- [ ] T039 Run the documented CI test sequence from `AGENTS.md` in its required order with `--collect:"XPlat Code Coverage"`; verify 100% line coverage for Domain, Application, and Infrastructure and 100% coverage of Architecture rules, and resolve failures in `tests/Certus.Domain.Tests/`, `tests/Certus.Application.Tests/`, `tests/Certus.Infrastructure.Tests/`, `tests/Certus.IntegrationTests/`, and `tests/Certus.ArchitectureTests/`.
+- [ ] T040 Verify the deployment-supplied adapter preserves untrusted-context/source-scope handling, cancellation, documented finite limits, and visible pre-submission rejection without truncation when a request/history budget is exceeded; then execute the SQL Server durability and manual conversation checks in `specs/003-agent-assisted-research-intake/quickstart.md`. If no adapter is available, verify the explicit unavailable-agent path and record the external prerequisite.
 
 ---
 
@@ -101,8 +106,8 @@ description: "Implementation tasks for agent-assisted research intake"
 
 ### Phase Dependencies
 
-- **Setup (Phase 1)**: T001 establishes the feature storage-root default.
-- **Foundational (Phase 2)**: T002 consumes the T001 storage configuration; T003 establishes the provider-neutral application boundaries. Both must finish before the user-story work.
+- **Setup (Phase 1)**: T001 tests the default storage-root contract before its configuration is added.
+- **Foundational (Phase 2)**: T001/T002 must be reviewed and approved before T003/T004/T005. T001 must show its expected red for the absent default and missing/blank validation; T002's expected initial red is the missing API contract. Complete T003/T004/T005 before user-story tests.
 - **User Story 1 (Phase 3)**: All US1 tests and implementation depend on the foundational configuration and ports. Write the US1 tests first, then implement the domain, application, persistence, content handling, and UI layers in dependency order.
 - **Polish (Phase 4)**: Depends on the P1 workflow implementation and its focused tests.
 
@@ -112,8 +117,9 @@ description: "Implementation tasks for agent-assisted research intake"
 
 ### Within User Story 1
 
-- Test files T004–T014 can be authored in parallel; use fakes and avoid live providers or URLs.
-- Domain types T015–T019 precede repository contracts and EF mappings that depend on them.
+- Test files T006–T016 can be authored in parallel; use fakes and avoid live providers or URLs.
+- T006–T016 must be written, reviewed, approved, and verified failing for their expected reasons before any implementation task T017–T037 starts. T016's expected initial failure is the absence of the new Research aggregate types.
+- Domain types T017–T021 precede repository contracts and EF mappings that depend on them.
 - Repository contracts and application ports precede application services.
 - EF configurations precede DbContext/migration generation; repositories and adapters precede DI registration.
 - Application service and DI registration precede the Dashboard routes.
@@ -122,29 +128,30 @@ description: "Implementation tasks for agent-assisted research intake"
 ### Dependency Graph
 
 ```text
-T001 -> T002; T003 is independent
-T002 + T003 -> T004–T014 (write US1 tests first; test files are parallel)
-T015 + T016 -> T017
-T015 -> T018 -> T019; T019 also requires T015
-T017 + T019 -> T020
-T015 -> T021
-T020 + T021 -> T022
-T017 -> T023; T018 + T019 -> T024; T023 + T024 -> T025
-T025 -> T026 and T030
-T003 + T016 -> T027 and T028; T003 -> T029
-T022 + T026 + T027 + T028 + T029 -> T031
-T031 -> T032–T035 (separate UI and test-fixture files)
-T032–T035 -> T036–T038
+T001 -> T003 -> T004; T002 -> T005
+T004 + T005 -> T006–T016 (write, review, approve, and verify expected red for all US1 tests, including missing Research types in T016)
+T006–T016 -> T017–T037 (implementation cannot begin until approval and the test-first gate pass)
+T017 + T018 -> T019
+T017 -> T020 -> T021; T021 also requires T017
+T019 + T021 -> T022
+T017 -> T023
+T022 + T023 -> T024
+T019 -> T025; T020 + T021 -> T026; T025 + T026 -> T027
+T027 -> T028 and T032
+T005 + T018 -> T029 and T030; T005 -> T031
+T024 + T028 + T029 + T030 + T031 -> T033
+T033 -> T034–T037 (separate UI and test-fixture files)
+T034–T037 -> T038–T040
 ```
 
 ### Parallel Opportunities
 
-- T002 and T003 can proceed independently after T001.
-- T004–T014 target different test files and can be authored in parallel.
-- T015 and T016 can proceed in parallel. T017 depends on the conversation message and shared-context types; T018 follows T015's evidence-provenance type; T019 depends on the content value object and T018's persisted evidence/related-question children.
-- T023 and T024 configure distinct Research persistence aggregates.
-- T027, T028, and T029 implement separate adapters behind the Phase 2 ports.
-- T032–T034 and T035 touch separate Dashboard/test-fixture files after T031 and can proceed in parallel.
+- T001 and T002 test tasks can proceed independently. T003 and T005 implementations can proceed in parallel only after both tests are reviewed, approved, and their expected initial failures are recorded; T004 follows T003.
+- T006–T016 target different test files and can be authored in parallel; obtain approval for the complete suite and verify each expected initial failure before implementation, including T016's missing-type failure.
+- After approval and the behavioral test-first gate, T017 and T018 can proceed in parallel. T019 depends on the conversation message and shared-context types; T020 follows T017's evidence-provenance type; T021 depends on the content value object and T020's persisted evidence/related-question children.
+- T025 and T026 configure distinct Research persistence aggregates.
+- T029, T030, and T031 implement separate adapters behind the Phase 2 ports.
+- T034–T036 and T037 touch separate Dashboard/test-fixture files after T033 and can proceed in parallel.
 
 ---
 
@@ -152,24 +159,24 @@ T032–T035 -> T036–T038
 
 ```text
 # Write acceptance-focused tests in parallel before implementation:
-T004 ResearchConversation domain tests
-T005 QuestionObservationArtifact domain tests
-T006 QuestionFormulationAgent application tests
-T007 ResearchConversationService application tests
-T008 ResearchConversationRepository infrastructure tests
-T009 QuestionObservationArtifactRepository infrastructure tests
-T010 shared-content storage tests
-T011 URL-fetch security tests
-T012 conversation component tests
-T013 conversation persistence integration tests
-T014 Research architecture-isolation tests
+T006 ResearchConversation domain tests
+T007 QuestionObservationArtifact domain tests
+T008 QuestionFormulationAgent application tests
+T009 ResearchConversationService application tests
+T010 ResearchConversationRepository infrastructure tests
+T011 QuestionObservationArtifactRepository infrastructure tests
+T012 shared-content storage tests
+T013 URL-fetch security tests
+T014 conversation component tests
+T015 conversation persistence integration tests
+T016 Research architecture-isolation tests
 
 # After domain types exist, independent persistence configurations and adapters can proceed:
-T023 conversation/context EF mappings
-T024 artifact/evidence EF mappings
-T027 local shared-content storage
-T028 bounded URL retrieval
-T029 unavailable-agent adapter
+T025 conversation/context EF mappings
+T026 artifact/evidence EF mappings
+T029 local shared-content storage
+T030 bounded URL retrieval
+T031 unavailable-agent adapter
 ```
 
 ## Implementation Strategy

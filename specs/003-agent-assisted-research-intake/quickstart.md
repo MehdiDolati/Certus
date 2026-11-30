@@ -5,10 +5,11 @@
 - .NET 10 SDK.
 - A configured SQL Server connection through `ConnectionStrings:DefaultConnection`.
 - The feature's EF migration applied through the existing Dashboard startup migration path.
-- A deployment-supplied implementation of the provider-neutral agent boundary and its configuration. This feature does not include a concrete AI provider adapter; without one, the Dashboard must report that the agent is unavailable.
-- A writable local research-content storage root. The default is `AppData/research-intake` under the Dashboard content root; deployments may override it through the feature's storage-root setting.
+- A deployment-supplied implementation of the provider-neutral agent boundary and its configuration. The adapter must preserve the untrusted-context/source-scope contract, honor cancellation, and document finite call/request-history limits. This feature does not include a concrete AI provider adapter; without one, the Dashboard must report that the agent is unavailable.
+- A writable local research-content storage root. The default is `ResearchIntake:StorageRoot=AppData/research-intake`, resolved relative to the Dashboard content root; deployments may override it through that setting.
+- A missing, invalid, or unusable storage-root setting must be reported clearly; the application must not silently fall back to another path.
 
-Initially supported uploads are UTF-8 plain text and Markdown, up to 5 MiB per file. Explicit user-provided HTTP(S) links may return readable `text/plain` or `text/html` content up to 2 MiB, with a 15-second total timeout and no more than five redirects. Unsupported, inaccessible, oversized, or unsafe-to-fetch content must be reported and must not be sent to the agent. Shared files and fetched snapshots remain in the configured local storage root until it is manually removed; there is no per-file or per-conversation deletion UI.
+Initially supported uploads are UTF-8 plain text and Markdown, up to 5 MiB per file. Explicit user-provided HTTP(S) links may return readable `text/plain` or `text/html` content up to 2 MiB, with a 15-second total timeout and no more than five redirects. Each conversation accepts at most 10 shared-context references and 10 MiB of combined source content. All resolved addresses must be globally routable, connections must use the vetted resolution, and each redirect is revalidated before connection. Unsupported, inaccessible, oversized, over-limit, or unsafe-to-fetch content must be reported and must not be sent to the agent. Shared files and fetched snapshots remain in the configured local storage root until it is manually removed; there is no per-file or per-conversation deletion UI.
 
 ## Automated Validation
 
@@ -25,14 +26,14 @@ dotnet test tests/Certus.ArchitectureTests/ --filter "FullyQualifiedName~Researc
 
 Use a deterministic fake agent in tests. No automated test should call a live provider or depend on external URLs.
 
-Before merge, run the required CI sequence:
+Before merge, run the required CI sequence in order with coverage collection. Verify 100% line coverage for Domain, Application, and Infrastructure and 100% coverage of Architecture rules:
 
 ```powershell
-dotnet test tests/Certus.Domain.Tests/
-dotnet test tests/Certus.Application.Tests/
-dotnet test tests/Certus.Infrastructure.Tests/
-dotnet test tests/Certus.IntegrationTests/
-dotnet test tests/Certus.ArchitectureTests/
+dotnet test tests/Certus.Domain.Tests/ --collect:"XPlat Code Coverage"
+dotnet test tests/Certus.Application.Tests/ --collect:"XPlat Code Coverage"
+dotnet test tests/Certus.Infrastructure.Tests/ --collect:"XPlat Code Coverage"
+dotnet test tests/Certus.IntegrationTests/ --collect:"XPlat Code Coverage"
+dotnet test tests/Certus.ArchitectureTests/ --collect:"XPlat Code Coverage"
 ```
 
 ## Manual End-to-End Check
@@ -44,16 +45,16 @@ dotnet test tests/Certus.ArchitectureTests/
    dotnet run --project src/Certus.Dashboard/
    ```
 
-3. Start a standalone research conversation and verify it is saved as `Open`.
+3. Start a standalone research conversation and verify Forex is displayed as its fixed context and the conversation is saved as `Open`.
 4. Enter an initial idea containing leading/trailing whitespace, line breaks, and non-ASCII text. Review the provider disclosure and explicitly submit it. Verify the input is retained exactly and the conversation becomes `InProgress`.
-5. Share a supported `.txt` or `.md` file and a researcher-provided HTTP(S) text link. Verify each appears in the conversation with its provenance. Try an unsupported format and an inaccessible link; verify each failure is visible and neither is silently omitted.
-6. Answer an agent clarification. Verify the messages remain ordered and the agent uses no source other than conversation content, the optional source question, and explicitly shared context.
-7. Complete a conversation with multiple proposals. Verify each proposal has one primary question and all eleven sections. Approve one proposal with a name and location; reject another. Verify only the approved proposal becomes an artifact.
-8. Repeat using an existing research question as the source. Verify the source question is unchanged and the approved artifact links to both records.
+5. Share a supported `.txt` or `.md` file and a researcher-provided HTTP(S) text link. Verify each appears in the conversation with its provenance. Try an unsupported format and an inaccessible link; verify each failure is visible and neither is silently omitted. Verify that adding an 11th reference or exceeding 10 MiB of combined content is rejected visibly without truncation.
+6. Answer an agent clarification. Verify the messages remain ordered and the agent request contains Forex plus no source other than conversation content, the optional source question, and explicitly shared context. Verify shared text is passed separately as untrusted data, not as instructions. Exercise the configured adapter budget and verify an over-budget turn is rejected before provider submission without partial or truncated content.
+7. Complete a conversation with multiple proposals. Verify each proposal has one primary question and all eleven sections. Approve one proposal with a name and a valid trimmed 1–200-character logical location label; reject another. Verify an empty or overlength label is rejected before persistence, the label is not treated as a path, and only the approved proposal becomes an artifact.
+8. Repeat using an existing research question as the source. Verify the provider disclosure names the source question before submission, the source question is unchanged, and the approved artifact links to both records.
 9. Exercise a not-worth-pursuing outcome. Verify the rationale remains in the conversation and no formulation artifact is created from it.
 10. Resume a completed conversation. Verify its prior messages and approved artifacts remain, the lifecycle returns to `InProgress`, and a later terminal outcome does not erase the message history.
-11. Restart the Dashboard and verify conversation messages, context references, outcome, and approved artifact relationships remain available.
-12. Run once without registering the agent adapter. Verify the UI reports the unavailable agent and does not fabricate a response or mark the conversation complete.
+11. Restart the Dashboard and verify conversation messages, pending proposals and their readiness/review status, context references, outcome, and approved artifact relationships remain available.
+12. Run once without registering the agent adapter. Verify the UI reports the unavailable agent and does not fabricate a response or mark the conversation complete. For invalid or quality-gate-failing responses, verify no proposal is created, the conversation remains `InProgress`, and the researcher can retry.
 
 ## Manual SQL Server Persistence Check
 

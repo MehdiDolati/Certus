@@ -12,9 +12,10 @@
 ```text
 ResearchQuestion (existing)
     1 ───── 0..* ResearchConversation.SourceQuestionId
+    1 ───── 0..* QuestionObservationArtifact.SourceQuestionId
 
 ResearchConversation
-    1 ───── 1..* ResearchConversationMessage
+    1 ───── 0..* ResearchConversationMessage
     1 ───── 0..* SharedContextReference
     1 ───── 0..* QuestionObservationArtifact
 
@@ -26,7 +27,7 @@ QuestionObservationArtifact
     1 ───── 0..* RelatedResearchQuestion
 ```
 
-All relationships are within Research. A source question is referenced by identity and is never mutated by a conversation or an approved artifact.
+All relationships are within Research. A source question is referenced by identity and is never mutated by a conversation or an approved artifact. Approved artifacts are related to their conversation through `QuestionObservationArtifact.SourceConversationId`; no separate artifact-ID collection is stored on the conversation.
 
 ## `ResearchConversation` Aggregate
 
@@ -39,8 +40,8 @@ All relationships are within Research. A source question is referenced by identi
 | `OutcomeRationale` | `string?` | Conditional | Required for `NotWorthPursuing`; presented as a recommendation, not an established fact. |
 | `InitialRawInput` | `string?` | No | Exact initial user text, including whitespace, formatting, language, and script. Null until the first idea message is submitted. |
 | `CreatedAt` / `UpdatedAt` | `DateTime` UTC | Yes | Updated with successful conversation changes. |
-| `Messages` | Child collection | Yes | Ordered by persisted sequence; retains user and agent turns. |
-| `SharedContextReferences` | Child collection | No | Only explicitly selected files and researcher-submitted URLs. |
+| `Messages` | Child collection | Yes | Non-null collection, ordered by persisted sequence; may be empty until the first researcher message. |
+| `SharedContextReferences` | Child collection | No | At most 10 references per conversation; combined source bytes must not exceed 10 MiB. Only explicitly selected files and researcher-submitted URLs. |
 
 ### Lifecycle
 
@@ -78,17 +79,19 @@ A proposal is durable conversation content that supports review after reload; it
 | `ProposalId` | `Guid` | Yes | Unique within the conversation; not an artifact identity. |
 | `ConversationId` | `Guid` | Yes | Parent conversation. |
 | `MessageId` | `Guid` | Yes | Agent message that presented the proposal. |
-| `Payload` | `QuestionObservationContent` | Yes | Contains the eleven sections and meets the formulation contract before readiness is `ReadyForReview`. |
-| `Readiness` | Enum | Yes | `ReadyForReview` or `NeedsClarification`. |
+| `Payload` | `QuestionObservationContent` | Yes | Contains all eleven sections. A `NeedsClarification` payload may have unresolved facts recorded under `Unknowns` and `OpenClarifications`; `ReadyForReview` requires the full formulation quality gate. |
+| `Readiness` | Enum | Yes | `NeedsClarification` is a provisional, non-approvable draft with a required blocker; `ReadyForReview` passes the formulation quality gate. |
 | `BlockingClarification` | `string?` | Conditional | Required when readiness is `NeedsClarification`; otherwise null. |
-| `ReviewStatus` | Enum | Yes | `Pending`, `Approved`, or `Rejected`; initialized as `Pending`. |
+| `ReviewStatus` | Enum | Yes | `Pending`, `Approved`, or `Rejected`; initialized as `Pending`. Only a `ReadyForReview` proposal may be approved. |
 | `ApprovedArtifactId` | `Guid?` | Conditional | Set only when review status is `Approved`; points to the artifact created in the same transaction. |
 
 The database enforces uniqueness of `(ConversationId, ProposalId)`. Rejecting a proposal changes its review status but does not create an artifact or change the conversation lifecycle.
+Proposal payloads, readiness, and review status are durable conversation data and survive application reloads and restarts.
+A `NeedsClarification` proposal remains `Pending` and cannot be approved. After the researcher answers its blocking clarification, the agent may update that proposal to `ReadyForReview` only after it passes the full quality gate. A malformed response or one missing required section structure is rejected without creating or updating a proposal.
 
 ## `QuestionObservationContent`
 
-This value object is shared by a proposal's `Payload` and an approved artifact's `Content`. It is the typed representation of the eleven-section formulation contract.
+This value object is used only as a proposal's `Payload` and is the typed representation of the eleven-section formulation contract. On approval, scalar sections are copied to the artifact's corresponding fields, evidence items become `FormulationEvidence` children, and related-question text becomes `RelatedResearchQuestion` children. The approved artifact does not store a second `QuestionObservationContent` object.
 
 | Property | Type | Required | Rules |
 |---|---|---:|---|
@@ -122,12 +125,12 @@ This value object is shared by a proposal's `Payload` and an approved artifact's
 | `OriginalUrl` | `string?` | Conditional | Exact user-submitted HTTP(S) URL. |
 | `StorageKey` | `string?` | Conditional | Generated opaque key for locally stored source bytes or fetched text snapshot; never a user-controlled path. |
 | `MediaType` | `string` | Yes | Verified/accepted media type. |
-| `SizeBytes` | `long` | Yes | Enforced against documented limits. |
+| `SizeBytes` | `long` | Yes | Actual source-content bytes; per-source and per-conversation limits are enforced without truncation. |
 | `ContentHash` | `string` | Yes | Digest for content integrity and duplicate verification. |
 | `ExtractionStatus` | Enum | Yes | `Ready`, `Unsupported`, or `Failed`; unsupported or failed content is never silently passed to the agent. |
 | `CreatedAt` | `DateTime` UTC | Yes | When the context was added. |
 
-Only UTF-8 plain text and Markdown files are accepted initially, up to 5 MiB per file. User-provided URLs are restricted to HTTP(S), readable text media types, and a 2 MiB response limit, with a 15-second total timeout and at most five redirects. The UI must communicate these constraints. URL redirects and resolved addresses are revalidated; local, private, link-local, and loopback destinations are blocked. Uploaded files and fetched snapshots remain in the configured local storage root until that root is manually removed; no per-file or per-conversation deletion UI is included.
+Only UTF-8 plain text and Markdown files are accepted initially, up to 5 MiB per file. User-provided URLs are restricted to HTTP(S), readable text media types, and a 2 MiB response limit, with a 15-second total timeout and at most five redirects. A conversation may contain at most 10 shared-context references and at most 10 MiB of combined source bytes. Reject additions exceeding either limit before attaching or sending them; do not truncate or silently omit content. The UI must communicate these constraints. URL redirects and resolved addresses are revalidated; local, private, link-local, and loopback destinations are blocked. Uploaded files and fetched snapshots remain in the configured local storage root until that root is manually removed; no per-file or per-conversation deletion UI is included.
 
 ## `QuestionObservationArtifact` Aggregate
 
@@ -138,11 +141,20 @@ Only UTF-8 plain text and Markdown files are accepted initially, up to 5 MiB per
 | `SourceConversationId` | `Guid` | Yes | Conversation that produced the proposal. |
 | `ProposalId` | `Guid` | Yes | Correlates approval with one proposal; unique within the conversation. |
 | `SourceQuestionId` | `Guid?` | No | Optional original question; immutable through this workflow. |
-| `StorageLocation` | `string` | Yes | Researcher-approved logical location. |
+| `StorageLocation` | `string` | Yes | Researcher-approved logical label, trimmed and 1–200 characters; never interpreted or used as a filesystem path. |
 | `ApprovedAt` | `DateTime` UTC | Yes | Approval timestamp. |
-| `Content` | `QuestionObservationContent` | Yes | Immutable approved content with all eleven sections. |
+| `RawInput` | `string` | Yes | Exact initial free-form input. |
+| `CoreObservationQuestion` | `string` | Yes | Output section 2. |
+| `Context` | `string` | Yes | Output section 3. |
+| `EvidenceItems` | Child collection | No | Approved evidence with provenance/status shown in sections 4 and 5. |
+| `AssumptionsInterpretations` | `string` | Yes | Output section 6. |
+| `Unknowns` | `string` | Yes | Output section 7. |
+| `PrimaryResearchQuestion` | `string` | Yes | Exactly one primary, scoped question. |
+| `RelatedQuestions` | Child collection | No | Separate related-but-independent questions; never merged into the primary question. |
+| `Scope` | `string` | Yes | Output section 10. |
+| `OpenClarifications` | `string` | Yes | Output section 11. |
 
-The renderer presents `Content` in the exact contract order:
+The renderer presents these fields in the exact contract order:
 
 1. Raw Input
 2. Core Observation / Question
@@ -177,7 +189,8 @@ The renderer presents `Content` in the exact contract order:
 ## Persistence Invariants
 
 - A `ResearchConversationProposal` is conversation content, not an artifact record.
-- Approval validates the selected proposal, artifact name, and storage location, then persists the artifact and updates the proposal relationship in one database transaction.
+- Approval validates the selected proposal, artifact name, and trimmed 1–200-character logical storage-location label, maps its scalar sections to the artifact fields and its evidence/related-question items to child records, then persists the artifact and updates the proposal relationship in one database transaction. The label is never used as a filesystem path.
+- `QuestionObservationContent` is proposal-only; the approved artifact's section fields and child records are its canonical persisted representation.
 - A unique constraint on `(SourceConversationId, ProposalId)` prevents duplicate approval from creating duplicate artifacts.
 - Rejection creates no artifact and does not change conversation lifecycle status.
 - Conversation completion is independent of proposal approval.
