@@ -6,6 +6,8 @@ COPY src/Certus.Domain/Certus.Domain.csproj src/Certus.Domain/
 COPY src/Certus.Application/Certus.Application.csproj src/Certus.Application/
 COPY src/Certus.Infrastructure/Certus.Infrastructure.csproj src/Certus.Infrastructure/
 COPY src/Certus.Dashboard/Certus.Dashboard.csproj src/Certus.Dashboard/
+COPY nuget.config ./
+COPY vendor/validator-packages/ vendor/validator-packages/
 RUN dotnet restore src/Certus.Dashboard/Certus.Dashboard.csproj
 
 # Copy everything else and build

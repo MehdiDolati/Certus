@@ -1,0 +1,151 @@
+@page "/research/questions"
+@inject IResearchQuestionService ResearchQuestionService
+@inject ILogger<ResearchQuestions> Logger
+
+<PageTitle>Research Questions - Certus</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="pa-6">
+    <MudText Typo="Typo.h4" Style="color: white; font-weight: 700;">Research questions</MudText>
+    <MudText Typo="Typo.body2" Class="mb-6" Style="color: #94a3b8;">
+        Record questions you intend to investigate.
+    </MudText>
+
+    <MudPaper Class="pa-4 mb-6" Style="background: #1e293b; border: 1px solid #334155; border-radius: 12px;">
+        <form @onsubmit="CreateQuestionAsync" @onsubmit:preventDefault>
+            <MudTextField T="string" Label="Research question" Variant="Variant.Outlined"
+                          Lines="4" Immediate="true" @bind-Value="_questionText"
+                          MaxLength="2147483647" Disabled="_isSubmitting" />
+            @if (_validationError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-3">@_validationError</MudAlert>
+            }
+            @if (_saveError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-3">@_saveError</MudAlert>
+            }
+            @if (_successMessage is not null)
+            {
+                <MudAlert Severity="Severity.Success" Class="mt-3">@_successMessage</MudAlert>
+            }
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
+                       Disabled="_isSubmitting" Class="mt-4">
+                @if (_isSubmitting)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                    <span>Saving question</span>
+                }
+                else
+                {
+                    <span>Save question</span>
+                }
+            </MudButton>
+        </form>
+    </MudPaper>
+
+    <MudText Typo="Typo.h5" Class="mb-4" Style="color: white;">Saved questions</MudText>
+    @if (_isLoading)
+    {
+        <MudSkeleton Animation="Animation.Wave" Height="96px" />
+    }
+    else if (_loadError is not null)
+    {
+        <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+    }
+    else if (_questions.Count == 0)
+    {
+        <MudPaper Class="pa-8" Style="background: #1e293b; border-radius: 12px; text-align: center;">
+            <MudText Typo="Typo.h6" Style="color: #94a3b8;">No research questions yet</MudText>
+            <MudText Typo="Typo.body2" Style="color: #64748b;">
+                Use the form above to record your first question.
+            </MudText>
+        </MudPaper>
+    }
+    else
+    {
+        <div class="question-list">
+            @foreach (var question in _questions)
+            {
+                <MudPaper @key="question.Id" Class="question-list-item pa-4 mb-3"
+                          Style="background: #1e293b; border: 1px solid #334155; border-radius: 12px;">
+                    <MudLink Href="@($"/research/questions/{question.Id}")"
+                             Style="color: #fff; white-space: pre-wrap; text-decoration: none;">
+                        @question.QuestionText
+                    </MudLink>
+                    <MudText Typo="Typo.caption" Class="d-block mt-2" Style="color: #94a3b8;">
+                        @question.CreatedAt.ToLocalTime().ToString("g")
+                    </MudText>
+                </MudPaper>
+            }
+        </div>
+    }
+</MudContainer>
+
+@code {
+    private List<ResearchQuestionDto> _questions = [];
+    private string _questionText = string.Empty;
+    private bool _isLoading = true;
+    private bool _isSubmitting;
+    private string? _validationError;
+    private string? _saveError;
+    private string? _successMessage;
+    private string? _loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadQuestionsAsync();
+    }
+
+    private async Task CreateQuestionAsync()
+    {
+        _validationError = null;
+        _saveError = null;
+        _successMessage = null;
+
+        if (string.IsNullOrWhiteSpace(_questionText))
+        {
+            _validationError = "A research question is required.";
+            return;
+        }
+
+        if (_isSubmitting)
+            return;
+
+        _isSubmitting = true;
+        try
+        {
+            await ResearchQuestionService.CreateAsync(_questionText);
+            _successMessage = "Research question saved.";
+            _questionText = string.Empty;
+            await LoadQuestionsAsync();
+        }
+        catch (ResearchQuestionPersistenceException exception)
+        {
+            Logger.LogError(exception, "Failed to save a research question.");
+            _saveError = "The research question was not saved. Please try again.";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private async Task LoadQuestionsAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            _questions = (await ResearchQuestionService.GetAllAsync()).ToList();
+        }
+        catch (ResearchQuestionPersistenceException exception)
+        {
+            Logger.LogError(exception, "Failed to retrieve research questions.");
+            _questions = [];
+            _loadError = "Research questions could not be loaded. Please try again.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

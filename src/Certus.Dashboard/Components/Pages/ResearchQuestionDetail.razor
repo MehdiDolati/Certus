@@ -1,0 +1,63 @@
+@page "/research/questions/{Id:guid}"
+@inject IResearchQuestionService ResearchQuestionService
+@inject ILogger<ResearchQuestionDetail> Logger
+
+<PageTitle>Research Question - Certus</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="pa-6">
+    <MudLink Href="/research/questions" Style="color: #94a3b8;">Back to research questions</MudLink>
+    <MudText Typo="Typo.h4" Class="mt-4 mb-6" Style="color: white; font-weight: 700;">
+        Research question
+    </MudText>
+
+    @if (_isLoading)
+    {
+        <MudSkeleton Animation="Animation.Wave" Height="160px" />
+    }
+    else if (_loadError is not null)
+    {
+        <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+    }
+    else if (Question is null)
+    {
+        <MudAlert Severity="Severity.Warning">This research question could not be found.</MudAlert>
+    }
+    else
+    {
+        <MudPaper Class="pa-6" Style="background: #1e293b; border: 1px solid #334155; border-radius: 12px;">
+            <div class="question-text" style="color: white; white-space: pre-wrap;">@Question.QuestionText</div>
+            <MudText Typo="Typo.caption" Class="mt-4" Style="color: #94a3b8;">
+                Created <time datetime="@Question.CreatedAt.ToString("O")">@Question.CreatedAt.ToLocalTime().ToString("D")</time>
+            </MudText>
+        </MudPaper>
+    }
+</MudContainer>
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private ResearchQuestionDto? Question { get; set; }
+    private bool _isLoading = true;
+    private string? _loadError;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        Question = null;
+        try
+        {
+            Question = await ResearchQuestionService.GetByIdAsync(Id);
+        }
+        catch (ResearchQuestionPersistenceException exception)
+        {
+            Logger.LogError(exception, "Failed to retrieve research question {ResearchQuestionId}.", Id);
+            _loadError = "The research question could not be loaded. Please try again.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

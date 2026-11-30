@@ -10,12 +10,27 @@ namespace Certus.IntegrationTests;
 
 public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private SqliteConnection? _connection;
+    private readonly SqliteConnection _connection;
+    private readonly bool _ownsConnection;
+
+    public CustomWebApplicationFactory() : this(new SqliteConnection("DataSource=:memory:"), ownsConnection: true)
+    {
+    }
+
+    internal CustomWebApplicationFactory(SqliteConnection connection) : this(connection, ownsConnection: false)
+    {
+    }
+
+    private CustomWebApplicationFactory(SqliteConnection connection, bool ownsConnection)
+    {
+        _connection = connection;
+        _ownsConnection = ownsConnection;
+    }
 
     public async Task InitializeAsync()
     {
-        _connection = new SqliteConnection("DataSource=:memory:");
-        _connection.Open();
+        if (_connection.State != System.Data.ConnectionState.Open)
+            await _connection.OpenAsync();
     }
 
     protected override IHost CreateHost(IHostBuilder builder)
@@ -38,7 +53,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
             // Add SQLite for testing (EnsureCreated, not migrations)
             services.AddDbContext<CertusDbContext>(options =>
             {
-                options.UseSqlite(_connection!);
+                options.UseSqlite(_connection);
             });
         });
 
@@ -53,6 +68,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
 
     public new async Task DisposeAsync()
     {
-        await (_connection?.DisposeAsync() ?? ValueTask.CompletedTask);
+        base.Dispose();
+        if (_ownsConnection)
+            await _connection.DisposeAsync();
     }
 }

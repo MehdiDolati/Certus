@@ -17,7 +17,7 @@ namespace Certus.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.18")
+                .HasAnnotation("ProductVersion", "9.0.23")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -330,6 +330,24 @@ namespace Certus.Infrastructure.Migrations
                     b.HasIndex("StrategyId");
 
                     b.ToTable("ImportedTrades");
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Aggregates.ResearchQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("QuestionText")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ResearchQuestions");
                 });
 
             modelBuilder.Entity("Certus.Domain.RiskAndPortfolio.Aggregates.Portfolio", b =>

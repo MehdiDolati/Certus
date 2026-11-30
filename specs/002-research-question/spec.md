@@ -134,7 +134,7 @@ It does not include:
 | US1/AC-004 | `tests/Certus.ComponentTests/Research/ResearchQuestionCreateTests.cs` | `ResearchQuestionCreate_PreservedWhitespace_Should_RemainExact` |
 | US2/AC-001 | `tests/Certus.ComponentTests/Research/ResearchQuestionListTests.cs` | `ResearchQuestionList_WithSavedQuestions_Should_ShowReadableItems` |
 | US2/AC-002 | `tests/Certus.ComponentTests/Research/ResearchQuestionDetailTests.cs` | `ResearchQuestionDetail_SavedQuestion_Should_ShowTextAndCreationDate` |
-| US2/AC-003 | `tests/Certus.IntegrationTests/Research/ResearchQuestionIntegrationTests.cs` | `ResearchQuestionIntegration_Restart_Should_PreserveSavedQuestion` |
+| US2/AC-003 | `tests/Certus.IntegrationTests/Research/ResearchQuestionIntegrationTests.cs` | `ResearchQuestionIntegration_HostRestart_Should_PreserveSavedQuestion` |
 | US2/AC-004 | `tests/Certus.ComponentTests/Research/ResearchQuestionListTests.cs` | `ResearchQuestionList_NoSavedQuestions_Should_ShowEmptyState` |
 | US2/AC-005 | `tests/Certus.ComponentTests/Research/ResearchQuestionListTests.cs` | `ResearchQuestionList_NewestFirst_Should_OrderByCreationTime` |
 | US2/AC-006 | `tests/Certus.ComponentTests/Research/ResearchQuestionDetailTests.cs` | `ResearchQuestionDetail_LineBreaksAndUnicode_Should_RemainIntact` |

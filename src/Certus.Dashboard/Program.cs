@@ -25,6 +25,7 @@ builder.Services.AddScoped<IStrategyService, Certus.Application.Strategies.Strat
 builder.Services.AddScoped<ITradeService, Certus.Application.Trading.TradeService>();
 builder.Services.AddScoped<IPlatformService, Certus.Application.Platform.PlatformService>();
 builder.Services.AddScoped<IPortfolioDeploymentService, Certus.Application.Platform.PortfolioDeploymentService>();
+builder.Services.AddScoped<Certus.Application.Research.IResearchQuestionService, Certus.Application.Research.ResearchQuestionService>();
 
 builder.Services.AddMudServices();
 builder.Services.AddRazorComponents()

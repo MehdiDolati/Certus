@@ -7,6 +7,7 @@ using Certus.Domain.Evaluation.Aggregates;
 using Certus.Domain.Platform.Aggregates;
 using Certus.Domain.Platform.Entities;
 using Certus.Domain.Platform.Repositories;
+using Certus.Domain.Research.Aggregates;
 using Certus.Domain.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,6 +35,9 @@ public class CertusDbContext : DbContext
     public DbSet<PortfolioDeployment> PortfolioDeployments => Set<PortfolioDeployment>();
     public DbSet<ImportedTrade> ImportedTrades => Set<ImportedTrade>();
     public DbSet<StrategyMapping> StrategyMappings => Set<StrategyMapping>();
+
+    // Research
+    public DbSet<ResearchQuestion> ResearchQuestions => Set<ResearchQuestion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

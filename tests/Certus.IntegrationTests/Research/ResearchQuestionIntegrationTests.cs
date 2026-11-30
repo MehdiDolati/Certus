@@ -1,0 +1,90 @@
+using Certus.Application.Research;
+using Certus.Application.Research.DTOs;
+using Certus.IntegrationTests;
+using FluentAssertions;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Certus.IntegrationTests.Research;
+
+public class ResearchQuestionIntegrationTests : IClassFixture<CustomWebApplicationFactory>
+{
+    private readonly CustomWebApplicationFactory _factory;
+
+    public ResearchQuestionIntegrationTests(CustomWebApplicationFactory factory)
+    {
+        _factory = factory;
+    }
+
+    [Fact]
+    public async Task ResearchQuestionIntegration_FreshScope_Should_PreserveSavedQuestion()
+    {
+        const string text = "  How do market sessions affect volatility?\nچرا؟  ";
+        ResearchQuestionDto saved;
+        using (var creationScope = _factory.Services.CreateScope())
+        {
+            var service = creationScope.ServiceProvider.GetRequiredService<IResearchQuestionService>();
+            saved = await service.CreateAsync(text);
+        }
+
+        using var retrievalScope = _factory.Services.CreateScope();
+        var retrievalService = retrievalScope.ServiceProvider.GetRequiredService<IResearchQuestionService>();
+        var loaded = await retrievalService.GetByIdAsync(saved.Id);
+        var list = await retrievalService.GetAllAsync();
+
+        loaded.Should().NotBeNull();
+        loaded!.QuestionText.Should().Be(text);
+        loaded.CreatedAt.Kind.Should().Be(DateTimeKind.Utc);
+        list.Should().Contain(question => question.Id == saved.Id);
+    }
+
+    [Fact]
+    public async Task ResearchQuestionIntegration_HostRestart_Should_PreserveSavedQuestion()
+    {
+        const string text = "Question survives a Dashboard restart";
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync();
+        var firstHost = new CustomWebApplicationFactory(connection);
+        await firstHost.InitializeAsync();
+
+        ResearchQuestionDto saved;
+        using (var creationScope = firstHost.Services.CreateScope())
+        {
+            var service = creationScope.ServiceProvider.GetRequiredService<IResearchQuestionService>();
+            saved = await service.CreateAsync(text);
+        }
+
+        await firstHost.DisposeAsync();
+
+        var restartedHost = new CustomWebApplicationFactory(connection);
+        await restartedHost.InitializeAsync();
+        try
+        {
+            using var retrievalScope = restartedHost.Services.CreateScope();
+            var service = retrievalScope.ServiceProvider.GetRequiredService<IResearchQuestionService>();
+            var loaded = await service.GetByIdAsync(saved.Id);
+
+            loaded.Should().NotBeNull();
+            loaded!.QuestionText.Should().Be(text);
+        }
+        finally
+        {
+            await restartedHost.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ResearchQuestionIntegration_DuplicateText_Should_HaveSeparateIdentitiesAndNewestFirst()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IResearchQuestionService>();
+        var older = await service.CreateAsync("Duplicate question");
+        await Task.Delay(20);
+        var newer = await service.CreateAsync("Duplicate question");
+
+        var result = await service.GetAllAsync();
+
+        newer.Id.Should().NotBe(older.Id);
+        result.Select(question => question.Id).Should().ContainInOrder(newer.Id, older.Id);
+    }
+}

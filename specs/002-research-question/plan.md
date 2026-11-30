@@ -87,11 +87,11 @@ src/
 │       ├── IResearchQuestionService.cs
 │       └── ResearchQuestionService.cs
 ├── Certus.Infrastructure/
+│   ├── Migrations/                  # Generated EF migration and model snapshot
 │   └── Persistence/
 │       ├── Configurations/ResearchQuestionConfiguration.cs
 │       ├── Repositories/Research/ResearchQuestionRepository.cs
-│       ├── CertusDbContext.cs
-│       └── Migrations/              # Generated EF migration and model snapshot
+│       └── CertusDbContext.cs
 └── Certus.Dashboard/
     ├── Components/Pages/
     │   ├── ResearchQuestions.razor

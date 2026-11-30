@@ -27,7 +27,7 @@
 - Map `Id` as the primary key and `QuestionText`/`CreatedAt` as required columns.
 - Preserve Unicode and avoid truncation; use the provider's unbounded text mapping because the spec defines no maximum.
 - Do not add a unique index on `QuestionText`.
-- Generate and commit the normal EF Core migration and model snapshot for the existing SQL Server database.
+- Generate and commit the normal EF Core migration and model snapshot under `src/Certus.Infrastructure/Migrations/` for the existing SQL Server database.
 - Keep integration tests on the existing shared SQLite in-memory connection and verify create/read round trips, including exact text preservation.
 
 ## Queries

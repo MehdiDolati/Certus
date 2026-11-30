@@ -90,4 +90,74 @@ public class DependencyRuleTests
         result.IsSuccessful.Should().BeTrue(
             $"Infrastructure should reference Domain. Types without dependency: {string.Join(", ", result.FailingTypeNames ?? [])}");
     }
+
+    [Fact]
+    public void ResearchContext_Should_Not_Depend_On_Other_BoundedContexts()
+    {
+        var boundedContexts = new[]
+        {
+            "Certus.Domain.Evaluation",
+            "Certus.Domain.Execution",
+            "Certus.Domain.Market",
+            "Certus.Domain.Platform",
+            "Certus.Domain.RiskAndPortfolio",
+            "Certus.Domain.Strategy",
+            "Certus.Domain.Coordination"
+        };
+
+        foreach (var boundedContext in boundedContexts)
+        {
+            var result = Types.InAssembly(DomainAssembly)
+                .That()
+                .ResideInNamespaceStartingWith("Certus.Domain.Research")
+                .ShouldNot()
+                .HaveDependencyOn(boundedContext)
+                .GetResult();
+
+            result.IsSuccessful.Should().BeTrue(
+                $"Research should not depend on {boundedContext}. Violations: {string.Join(", ", result.FailingTypeNames ?? [])}");
+        }
+    }
+
+    [Fact]
+    public void OtherBoundedContexts_Should_Not_Depend_On_Research()
+    {
+        var boundedContexts = new[]
+        {
+            "Certus.Domain.Evaluation",
+            "Certus.Domain.Execution",
+            "Certus.Domain.Market",
+            "Certus.Domain.Platform",
+            "Certus.Domain.RiskAndPortfolio",
+            "Certus.Domain.Strategy",
+            "Certus.Domain.Coordination"
+        };
+
+        foreach (var boundedContext in boundedContexts)
+        {
+            var result = Types.InAssembly(DomainAssembly)
+                .That()
+                .ResideInNamespaceStartingWith(boundedContext)
+                .ShouldNot()
+                .HaveDependencyOn("Certus.Domain.Research")
+                .GetResult();
+
+            result.IsSuccessful.Should().BeTrue(
+                $"{boundedContext} should not depend on Research. Violations: {string.Join(", ", result.FailingTypeNames ?? [])}");
+        }
+    }
+
+    [Fact]
+    public void SharedKernel_Should_Not_Depend_On_Research()
+    {
+        var result = Types.InAssembly(DomainAssembly)
+            .That()
+            .ResideInNamespaceStartingWith("Certus.Domain.SharedKernel")
+            .ShouldNot()
+            .HaveDependencyOn("Certus.Domain.Research")
+            .GetResult();
+
+        result.IsSuccessful.Should().BeTrue(
+            $"SharedKernel should not depend on Research. Violations: {string.Join(", ", result.FailingTypeNames ?? [])}");
+    }
 }

@@ -6,6 +6,21 @@
 - A configured SQL Server connection for `Certus.Dashboard` using the existing `ConnectionStrings:DefaultConnection` setting.
 - The EF migration for the Research question table applied by the existing startup migration path.
 
+## Migration Smoke Check
+
+The migration `20261130080853_AddResearchQuestion` is stored under `src/Certus.Infrastructure/Migrations/`. Start the Dashboard against the configured SQL Server and verify the startup migration succeeds. In the target database, confirm the migration is recorded and the table exists:
+
+```sql
+SELECT [MigrationId]
+FROM [__EFMigrationsHistory]
+WHERE [MigrationId] = '20261130080853_AddResearchQuestion';
+
+SELECT [Id], [QuestionText], [CreatedAt]
+FROM [ResearchQuestions];
+```
+
+The first query must return one row; the second must execute successfully. Startup migration behavior remains the existing `DatabaseInitializer.InitializeAsync` path.
+
 ## Automated Validation
 
 Run focused tests while implementing:
