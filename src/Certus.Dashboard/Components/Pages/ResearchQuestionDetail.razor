@@ -29,6 +29,10 @@
             <MudText Typo="Typo.caption" Class="mt-4" Style="color: #94a3b8;">
                 Created <time datetime="@Question.CreatedAt.ToString("O")">@Question.CreatedAt.ToLocalTime().ToString("D")</time>
             </MudText>
+            <MudButton Href="@($"/research/conversations/new?sourceQuestionId={Question.Id}")"
+                       Variant="Variant.Filled" Color="Color.Primary" Class="mt-4">
+                Start conversation from this question
+            </MudButton>
         </MudPaper>
     }
 </MudContainer>

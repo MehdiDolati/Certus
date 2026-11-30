@@ -332,6 +332,110 @@ namespace Certus.Infrastructure.Migrations
                     b.ToTable("ImportedTrades");
                 });
 
+            modelBuilder.Entity("Certus.Domain.Research.Aggregates.QuestionObservationArtifact", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ArtifactName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("AssumptionsInterpretations")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Context")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CoreObservationQuestion")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("OpenClarifications")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PrimaryResearchQuestion")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RawInput")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("SourceConversationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SourceQuestionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("StorageLocation")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Unknowns")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceQuestionId");
+
+                    b.HasIndex("SourceConversationId", "ProposalId")
+                        .IsUnique();
+
+                    b.ToTable("QuestionObservationArtifacts", (string)null);
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Aggregates.ResearchConversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("InitialRawInput")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Outcome")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("OutcomeRationale")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("SourceQuestionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceQuestionId");
+
+                    b.ToTable("ResearchConversations", (string)null);
+                });
+
             modelBuilder.Entity("Certus.Domain.Research.Aggregates.ResearchQuestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -348,6 +452,170 @@ namespace Certus.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("ResearchQuestions");
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Entities.FormulationEvidence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ArtifactId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Claim")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Provenance")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SourceReference")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArtifactId");
+
+                    b.ToTable("ResearchFormulationEvidence", (string)null);
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Entities.RelatedResearchQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ArtifactId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("QuestionText")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArtifactId");
+
+                    b.ToTable("ResearchRelatedQuestions", (string)null);
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Entities.ResearchConversationMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("ResearchConversationMessages", (string)null);
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Entities.ResearchConversationProposal", b =>
+                {
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApprovedArtifactId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BlockingClarification")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Readiness")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ReviewStatus")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("ConversationId", "ProposalId");
+
+                    b.HasIndex("ApprovedArtifactId");
+
+                    b.HasIndex("MessageId");
+
+                    b.ToTable("ResearchConversationProposals", (string)null);
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Entities.SharedContextReference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ExtractionStatus")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("OriginalUrl")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId", "CreatedAt");
+
+                    b.ToTable("ResearchSharedContextReferences", (string)null);
                 });
 
             modelBuilder.Entity("Certus.Domain.RiskAndPortfolio.Aggregates.Portfolio", b =>
@@ -567,6 +835,84 @@ namespace Certus.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Certus.Domain.Research.Aggregates.QuestionObservationArtifact", b =>
+                {
+                    b.HasOne("Certus.Domain.Research.Aggregates.ResearchConversation", null)
+                        .WithMany()
+                        .HasForeignKey("SourceConversationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Certus.Domain.Research.Aggregates.ResearchQuestion", null)
+                        .WithMany()
+                        .HasForeignKey("SourceQuestionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Aggregates.ResearchConversation", b =>
+                {
+                    b.HasOne("Certus.Domain.Research.Aggregates.ResearchQuestion", null)
+                        .WithMany()
+                        .HasForeignKey("SourceQuestionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Entities.FormulationEvidence", b =>
+                {
+                    b.HasOne("Certus.Domain.Research.Aggregates.QuestionObservationArtifact", null)
+                        .WithMany("EvidenceItems")
+                        .HasForeignKey("ArtifactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Entities.RelatedResearchQuestion", b =>
+                {
+                    b.HasOne("Certus.Domain.Research.Aggregates.QuestionObservationArtifact", null)
+                        .WithMany("RelatedQuestions")
+                        .HasForeignKey("ArtifactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Entities.ResearchConversationMessage", b =>
+                {
+                    b.HasOne("Certus.Domain.Research.Aggregates.ResearchConversation", null)
+                        .WithMany("Messages")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Entities.ResearchConversationProposal", b =>
+                {
+                    b.HasOne("Certus.Domain.Research.Aggregates.QuestionObservationArtifact", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedArtifactId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Certus.Domain.Research.Aggregates.ResearchConversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Certus.Domain.Research.Entities.ResearchConversationMessage", null)
+                        .WithMany("Proposals")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Entities.SharedContextReference", b =>
+                {
+                    b.HasOne("Certus.Domain.Research.Aggregates.ResearchConversation", null)
+                        .WithMany("SharedContextReferences")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Certus.Domain.RiskAndPortfolio.Aggregates.Portfolio", b =>
                 {
                     b.OwnsOne("Certus.Domain.SharedKernel.Money", "AllocatedCapital", b1 =>
@@ -654,6 +1000,25 @@ namespace Certus.Infrastructure.Migrations
 
                     b.Navigation("Weight")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Aggregates.QuestionObservationArtifact", b =>
+                {
+                    b.Navigation("EvidenceItems");
+
+                    b.Navigation("RelatedQuestions");
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Aggregates.ResearchConversation", b =>
+                {
+                    b.Navigation("Messages");
+
+                    b.Navigation("SharedContextReferences");
+                });
+
+            modelBuilder.Entity("Certus.Domain.Research.Entities.ResearchConversationMessage", b =>
+                {
+                    b.Navigation("Proposals");
                 });
 
             modelBuilder.Entity("Certus.Domain.Strategy.Aggregates.StrategyDefinition", b =>

@@ -9,6 +9,8 @@
 - A writable local research-content storage root. The default is `ResearchIntake:StorageRoot=AppData/research-intake`, resolved relative to the Dashboard content root; deployments may override it through that setting.
 - A missing, invalid, or unusable storage-root setting must be reported clearly; the application must not silently fall back to another path.
 
+The current Dashboard has no deployment-supplied agent adapter. `UnavailableQuestionFormulationAgent` is registered by default and fails visibly when a researcher submits a turn. Add a provider-neutral `IQuestionFormulationAgent` implementation in the deployment before attempting the provider-backed manual workflow.
+
 Initially supported uploads are UTF-8 plain text and Markdown, up to 5 MiB per file. Explicit user-provided HTTP(S) links may return readable `text/plain` or `text/html` content up to 2 MiB, with a 15-second total timeout and no more than five redirects. Each conversation accepts at most 10 shared-context references and 10 MiB of combined source content. All resolved addresses must be globally routable, connections must use the vetted resolution, and each redirect is revalidated before connection. Unsupported, inaccessible, oversized, over-limit, or unsafe-to-fetch content must be reported and must not be sent to the agent. Shared files and fetched snapshots remain in the configured local storage root until it is manually removed; there is no per-file or per-conversation deletion UI.
 
 ## Automated Validation
@@ -45,7 +47,7 @@ dotnet test tests/Certus.ArchitectureTests/ --collect:"XPlat Code Coverage"
    dotnet run --project src/Certus.Dashboard/
    ```
 
-3. Start a standalone research conversation and verify Forex is displayed as its fixed context and the conversation is saved as `Open`.
+3. Open `/research/conversations` and start a standalone conversation. Verify Forex is displayed as its fixed context and the conversation is saved as `Open`. `/research/conversations/new` is the create route; `/research/conversations/{conversationId}` is the detail route. The existing-question action passes `sourceQuestionId` to the create route.
 4. Enter an initial idea containing leading/trailing whitespace, line breaks, and non-ASCII text. Review the provider disclosure and explicitly submit it. Verify the input is retained exactly and the conversation becomes `InProgress`.
 5. Share a supported `.txt` or `.md` file and a researcher-provided HTTP(S) text link. Verify each appears in the conversation with its provenance. Try an unsupported format and an inaccessible link; verify each failure is visible and neither is silently omitted. Verify that adding an 11th reference or exceeding 10 MiB of combined content is rejected visibly without truncation.
 6. Answer an agent clarification. Verify the messages remain ordered and the agent request contains Forex plus no source other than conversation content, the optional source question, and explicitly shared context. Verify shared text is passed separately as untrusted data, not as instructions. Exercise the configured adapter budget and verify an over-budget turn is rejected before provider submission without partial or truncated content.
@@ -58,7 +60,7 @@ dotnet test tests/Certus.ArchitectureTests/ --collect:"XPlat Code Coverage"
 
 ## Manual SQL Server Persistence Check
 
-After running the feature migration and approving a proposal, confirm its conversation and artifact records are present:
+The Dashboard startup migration path applies the feature migration outside the `Testing` environment. After running the feature migration and approving a proposal, confirm its conversation and artifact records are present:
 
 ```sql
 SELECT [Id], [Status], [Outcome], [SourceQuestionId]
@@ -68,4 +70,6 @@ SELECT [Id], [SourceConversationId], [ProposalId], [ArtifactName], [StorageLocat
 FROM [QuestionObservationArtifacts];
 ```
 
-The approved artifact must have a matching conversation and proposal, and a rejected or pending proposal must not have a row in `QuestionObservationArtifacts`.
+Research intake persistence uses `ResearchConversations`, `ResearchConversationMessages`, `ResearchConversationProposals`, `ResearchSharedContextReferences`, `QuestionObservationArtifacts`, `ResearchFormulationEvidence`, and `ResearchRelatedQuestions`; source questions remain in `ResearchQuestions`.
+
+The approved artifact must have a matching conversation and proposal, and a rejected or pending proposal must not have a row in `QuestionObservationArtifacts`. The provider-backed SQL Server journey remains a deployment prerequisite until an `IQuestionFormulationAgent` adapter and SQL Server are available; automated tests verify the explicit unavailable-agent behavior instead.

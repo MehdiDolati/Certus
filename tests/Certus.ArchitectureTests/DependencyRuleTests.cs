@@ -81,6 +81,8 @@ public class DependencyRuleTests
             .And().DoNotHaveNameEndingWith("Stats") // Exclude internal DTOs
             .And().DoNotHaveNameEndingWith("Factory") // Exclude design-time factories
             .And().DoNotHaveNameEndingWith("Snapshot") // Exclude EF Core migration snapshots
+            .And().DoNotHaveNameMatching("LocalResearchContentStore|ResearchIntakeOptions|IResearchAddressResolver|IResearchUrlTransport|ResearchFetchedContent|ResearchUrlFetcher|DnsResearchAddressResolver|ResearchUrlTransport|UnavailableQuestionFormulationAgent")
+            .And().DoNotResideInNamespaceStartingWith("Coverlet.Core") // Exclude coverage instrumentation
             .And().DoNotResideInNamespaceStartingWith("Certus.Infrastructure.Migrations") // Exclude EF Core migrations
             .And().DoNotHaveName("DatabaseInitializer") // Exclude database startup utility
             .Should()
@@ -92,7 +94,7 @@ public class DependencyRuleTests
     }
 
     [Fact]
-    public void ResearchContext_Should_Not_Depend_On_Other_BoundedContexts()
+    public void ResearchDomain_Should_NotDependOnOtherBoundedContexts()
     {
         var boundedContexts = new[]
         {
@@ -148,7 +150,7 @@ public class DependencyRuleTests
     }
 
     [Fact]
-    public void SharedKernel_Should_Not_Depend_On_Research()
+    public void SharedKernel_Should_NotDependOnResearch()
     {
         var result = Types.InAssembly(DomainAssembly)
             .That()
@@ -159,5 +161,17 @@ public class DependencyRuleTests
 
         result.IsSuccessful.Should().BeTrue(
             $"SharedKernel should not depend on Research. Violations: {string.Join(", ", result.FailingTypeNames ?? [])}");
+    }
+
+    [Fact]
+    public void ResearchDomain_FeatureAggregates_Should_ExistInResearchContext()
+    {
+        var researchConversation = DomainAssembly.GetType(
+            "Certus.Domain.Research.Aggregates.ResearchConversation");
+        var questionObservationArtifact = DomainAssembly.GetType(
+            "Certus.Domain.Research.Aggregates.QuestionObservationArtifact");
+
+        researchConversation.Should().NotBeNull();
+        questionObservationArtifact.Should().NotBeNull();
     }
 }

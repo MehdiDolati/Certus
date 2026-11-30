@@ -1,0 +1,105 @@
+using Certus.Application.Research.Exceptions;
+using Certus.Domain.Research.Aggregates;
+using Certus.Domain.Research.Entities;
+using Certus.Domain.Research.Enums;
+using Certus.Domain.Research.ValueObjects;
+using Certus.Infrastructure.Persistence;
+using Certus.Infrastructure.Persistence.Repositories.Research;
+using FluentAssertions;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace Certus.Infrastructure.Tests.Persistence.Research;
+
+public class ResearchConversationRepositoryTests : IAsyncLifetime
+{
+    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private CertusDbContext _db = null!;
+    private ResearchConversationRepository _repository = null!;
+
+    public async Task InitializeAsync()
+    {
+        await _connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<CertusDbContext>()
+            .UseSqlite(_connection)
+            .Options;
+        _db = new CertusDbContext(options);
+        await _db.Database.EnsureCreatedAsync();
+        _repository = new ResearchConversationRepository(_db);
+    }
+
+    [Fact]
+    public async Task ResearchConversationRepository_RoundTrip_Should_PreserveMessageOrderAndOutcome()
+    {
+        var conversation = new ResearchConversation();
+        conversation.BeginExchange("Initial idea");
+        conversation.AddResearcherMessage("A follow-up detail");
+        conversation.AddAgentMessage("A clarification question");
+        conversation.AddAgentMessage(
+            "A proposal is ready.",
+            [
+                new ResearchConversationProposal(
+                    new QuestionObservationContent(
+                        "Initial idea",
+                        "Core observation",
+                        "Context",
+                        [new QuestionObservationEvidence(
+                            "Researcher-observed detail.",
+                            EvidenceProvenance.UserReported,
+                            null)],
+                        "Assumptions",
+                        "Unknowns",
+                        "How does the observation vary?",
+                        ["Is the variation session-dependent?"],
+                        "Compare specified sessions.",
+                        "No remaining clarification."),
+                    FormulationReadiness.ReadyForReview)
+            ]);
+        conversation.AddSharedContextReference(new SharedContextReference(
+            SharedContextKind.UploadedTextFile,
+            "notes.md",
+            null,
+            "opaque-storage-key",
+            "text/markdown",
+            12,
+            "sha256-value",
+            ContentExtractionStatus.Ready));
+        conversation.Complete(ResearchConversationOutcome.DraftsReady);
+
+        await _repository.AddAsync(conversation);
+        await _repository.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var loaded = await _repository.GetByIdAsync(conversation.Id);
+
+        loaded.Should().NotBeNull();
+        loaded!.Messages.Select(message => message.Content)
+            .Should().ContainInOrder("Initial idea", "A follow-up detail", "A clarification question");
+        loaded.Status.Should().Be(ResearchConversationStatus.Completed);
+        loaded.Outcome.Should().Be(ResearchConversationOutcome.DraftsReady);
+        loaded.Messages.SelectMany(message => message.Proposals)
+            .Should().ContainSingle()
+            .Which.Payload.EvidenceItems.Should().ContainSingle()
+            .Which.Claim.Should().Be("Researcher-observed detail.");
+        loaded.SharedContextReferences.Should().ContainSingle()
+            .Which.StorageKey.Should().Be("opaque-storage-key");
+    }
+
+    [Fact]
+    public async Task ResearchConversationRepository_SaveFailure_Should_ReportPersistenceFailure()
+    {
+        await _db.Database.ExecuteSqlRawAsync("DROP TABLE ResearchConversations");
+        await _repository.AddAsync(new ResearchConversation());
+
+        var act = () => _repository.SaveChangesAsync();
+
+        await act.Should().ThrowAsync<ResearchConversationPersistenceException>()
+            .Where(exception => exception.InnerException != null);
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _db.DisposeAsync();
+        await _connection.DisposeAsync();
+    }
+}

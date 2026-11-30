@@ -1,0 +1,134 @@
+@page "/research/conversations"
+@page "/research/conversations/new"
+@inject IResearchConversationService ConversationService
+@inject NavigationManager Navigation
+@inject ILogger<ResearchConversations> Logger
+
+<PageTitle>Research Conversations - Certus</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="pa-6">
+    <MudText Typo="Typo.h4" Style="color: white; font-weight: 700;">Research conversations</MudText>
+    <MudText Typo="Typo.body2" Class="mb-4" Style="color: #94a3b8;">
+        Refine a research idea with the Forex research context.
+    </MudText>
+    <MudAlert Severity="Severity.Info" Class="mb-4">
+        Conversations use Forex market context. Review the conversation and explicitly selected sources before sending them to an agent.
+    </MudAlert>
+
+    @if (_createError is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_createError</MudAlert>
+    }
+
+    @if (!_isCreatingFromRoute)
+    {
+        <MudButton Href="/research/conversations/new" Variant="Variant.Filled" Color="Color.Primary" Class="mb-6">
+            Start a conversation
+        </MudButton>
+
+        @if (_isLoading)
+        {
+            <MudSkeleton Animation="Animation.Wave" Height="96px" />
+        }
+        else if (_loadError is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+        }
+        else if (_conversations.Count == 0)
+        {
+            <MudPaper Class="pa-8" Style="background: #1e293b; border-radius: 12px; text-align: center;">
+                <MudText Typo="Typo.h6" Style="color: #94a3b8;">No conversations yet</MudText>
+                <MudText Typo="Typo.body2" Style="color: #64748b;">Start a conversation to refine a research idea.</MudText>
+            </MudPaper>
+        }
+        else
+        {
+            @foreach (var conversation in _conversations)
+            {
+                <MudPaper @key="conversation.Id" Class="pa-4 mb-3"
+                          Style="background: #1e293b; border: 1px solid #334155; border-radius: 12px;">
+                    <MudLink Href="@($"/research/conversations/{conversation.Id}")"
+                             Style="color: white; text-decoration: none;">
+                        @(conversation.InitialRawInput ?? "New research conversation")
+                    </MudLink>
+                    <MudText Typo="Typo.caption" Class="d-block mt-2" Style="color: #94a3b8;">
+                        @conversation.Status
+                        @if (conversation.Outcome.HasValue)
+                        {
+                            <span> · @conversation.Outcome</span>
+                        }
+                        · Updated @conversation.UpdatedAt.ToLocalTime().ToString("g")
+                    </MudText>
+                </MudPaper>
+            }
+        }
+    }
+</MudContainer>
+
+@code {
+    [SupplyParameterFromQuery(Name = "sourceQuestionId")]
+    public Guid? SourceQuestionId { get; set; }
+
+    private List<ResearchConversation> _conversations = [];
+    private bool _isLoading = true;
+    private bool _isCreatingFromRoute;
+    private bool _createStarted;
+    private string? _loadError;
+    private string? _createError;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', 2)[0].TrimEnd('/');
+        if (string.Equals(path, "research/conversations/new", StringComparison.OrdinalIgnoreCase))
+        {
+            _isCreatingFromRoute = true;
+            if (!_createStarted)
+            {
+                _createStarted = true;
+                await CreateConversationAsync();
+            }
+
+            return;
+        }
+
+        _isCreatingFromRoute = false;
+        await LoadConversationsAsync();
+    }
+
+    private async Task CreateConversationAsync()
+    {
+        _createError = null;
+        try
+        {
+            var conversation = await ConversationService.CreateAsync(SourceQuestionId);
+            Navigation.NavigateTo($"/research/conversations/{conversation.Id}");
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or KeyNotFoundException
+            or ResearchConversationPersistenceException)
+        {
+            Logger.LogError(exception, "Failed to create a research conversation.");
+            _createError = exception.Message;
+        }
+    }
+
+    private async Task LoadConversationsAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        try
+        {
+            _conversations = (await ConversationService.GetAllAsync()).ToList();
+        }
+        catch (ResearchConversationPersistenceException exception)
+        {
+            Logger.LogError(exception, "Failed to retrieve research conversations.");
+            _conversations = [];
+            _loadError = "Research conversations could not be loaded. Please try again.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

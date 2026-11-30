@@ -7,6 +7,7 @@ using Certus.Domain.Coordination.Repositories;
 using Certus.Domain.Platform.Repositories;
 using Certus.Domain.Platform.Interfaces;
 using Certus.Domain.Research.Repositories;
+using Certus.Application.Research.Ports;
 using Certus.Domain.SharedKernel;
 using Certus.Infrastructure;
 using Certus.Infrastructure.Persistence;
@@ -21,21 +22,44 @@ using Certus.Infrastructure.Persistence.Repositories.Platform;
 using Certus.Infrastructure.Persistence.Repositories.Research;
 using Certus.Infrastructure.Platform;
 using Certus.Infrastructure.Platform.Plugins.MetaTrader4;
+using Certus.Infrastructure.Research;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Certus.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? "Server=localhost;Database=Certus;Trusted_Connection=True;TrustServerCertificate=True";
 
         services.AddDbContext<CertusDbContext>(options =>
             options.UseSqlServer(connectionString));
+        services.AddSingleton<IValidateOptions<ResearchIntakeOptions>>(
+            new ResearchIntakeOptionsValidator(environment));
+        services.AddOptions<ResearchIntakeOptions>()
+            .Configure(options =>
+                options.StorageRoot = configuration[$"{ResearchIntakeOptions.SectionName}:StorageRoot"])
+            .ValidateOnStart();
+        services.AddSingleton(sp => new LocalResearchContentStore(
+            sp.GetRequiredService<IOptions<ResearchIntakeOptions>>()
+                .Value.ResolveStorageRoot(environment.ContentRootPath)));
+        services.AddSingleton<IResearchAddressResolver, DnsResearchAddressResolver>();
+        services.AddSingleton<IResearchUrlTransport, ResearchUrlTransport>();
+        services.AddScoped<ResearchUrlFetcher>();
+        services.AddScoped<ResearchSharedContextProcessor>();
+        services.AddScoped<IResearchSharedContextProcessor>(sp =>
+            sp.GetRequiredService<ResearchSharedContextProcessor>());
+        services.TryAddScoped<IQuestionFormulationAgent, UnavailableQuestionFormulationAgent>();
 
         // Shared
         services.AddScoped<IDomainEventDispatcher, InMemoryDomainEventDispatcher>();
@@ -74,6 +98,8 @@ public static class DependencyInjection
         services.AddScoped<IPortfolioDeploymentRepository, PortfolioDeploymentRepository>();
         services.AddScoped<IStrategyMappingRepository, StrategyMappingRepository>();
         services.AddScoped<IResearchQuestionRepository, ResearchQuestionRepository>();
+        services.AddScoped<IResearchConversationRepository, ResearchConversationRepository>();
+        services.AddScoped<IQuestionObservationArtifactRepository, QuestionObservationArtifactRepository>();
         services.AddSingleton<IFileImportService, FileImportService>();
         services.AddSingleton<IConnectionStatusStore, InMemoryConnectionStatusStore>();
         services.AddSingleton<PluginLoader>();

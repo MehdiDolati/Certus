@@ -1,0 +1,133 @@
+using System.Text;
+using Certus.Domain.Research.Entities;
+using Certus.Domain.Research.Enums;
+using Certus.Infrastructure.Research;
+using FluentAssertions;
+
+namespace Certus.Infrastructure.Tests.Research;
+
+public class ResearchSharedContextStorageTests
+{
+    [Fact]
+    public async Task ResearchSharedContextProcessor_TextFile_Should_StoreExactContentWithOpaqueKey()
+    {
+        var root = CreateTemporaryPath();
+        Directory.CreateDirectory(root);
+        const string text = "  Notes about EUR/USD\nچرا؟  ";
+        var processor = new ResearchSharedContextProcessor(new LocalResearchContentStore(root));
+
+        var result = await processor.ProcessFileAsync(
+            "research-notes.md",
+            new MemoryStream(Encoding.UTF8.GetBytes(text)),
+            CancellationToken.None);
+
+        result.Content.Should().Be(text);
+        result.SizeBytes.Should().Be(Encoding.UTF8.GetByteCount(text));
+        Path.GetFileName(result.StorageKey).Should().NotBe("research-notes.md");
+        File.ReadAllText(Path.Combine(root, result.StorageKey)).Should().Be(text);
+        Directory.Delete(root, recursive: true);
+    }
+
+    [Fact]
+    public async Task ResearchSharedContextProcessor_UnsupportedFile_Should_RejectWithoutStoring()
+    {
+        var root = CreateTemporaryPath();
+        Directory.CreateDirectory(root);
+        var processor = new ResearchSharedContextProcessor(new LocalResearchContentStore(root));
+
+        var act = () => processor.ProcessFileAsync(
+            "research-notes.exe",
+            new MemoryStream([1, 2, 3]),
+            CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        Directory.GetFiles(root).Should().BeEmpty();
+        Directory.Delete(root, recursive: true);
+    }
+
+    [Fact]
+    public async Task ResearchSharedContextProcessor_StorageRootOccupiedByFile_Should_FailBeforeAcceptingContent()
+    {
+        var root = CreateTemporaryPath();
+        File.WriteAllText(root, "not a directory");
+        var processor = new ResearchSharedContextProcessor(new LocalResearchContentStore(root));
+
+        var act = () => processor.ProcessFileAsync(
+            "notes.md",
+            new MemoryStream(Encoding.UTF8.GetBytes("notes")),
+            CancellationToken.None);
+
+        await act.Should().ThrowAsync<IOException>()
+            .WithMessage("*storage*");
+        File.Delete(root);
+    }
+
+    [Fact]
+    public async Task ResearchSharedContextProcessor_InvalidUtf8_Should_RejectWithoutStoring()
+    {
+        var root = CreateTemporaryPath();
+        Directory.CreateDirectory(root);
+        var processor = new ResearchSharedContextProcessor(new LocalResearchContentStore(root));
+
+        var act = () => processor.ProcessFileAsync(
+            "notes.txt",
+            new MemoryStream([0xC3, 0x28]),
+            CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*valid UTF-8*");
+        Directory.GetFiles(root).Should().BeEmpty();
+        Directory.Delete(root, recursive: true);
+    }
+
+    [Fact]
+    public async Task ResearchSharedContextProcessor_FileOverFiveMiB_Should_RejectWithoutTruncation()
+    {
+        var root = CreateTemporaryPath();
+        Directory.CreateDirectory(root);
+        var processor = new ResearchSharedContextProcessor(new LocalResearchContentStore(root));
+        var content = new MemoryStream(new byte[5 * 1024 * 1024 + 1]);
+
+        var act = () => processor.ProcessFileAsync("notes.md", content, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*5 MiB*");
+        Directory.GetFiles(root).Should().BeEmpty();
+        Directory.Delete(root, recursive: true);
+    }
+
+    [Fact]
+    public async Task ResearchSharedContextProcessor_Load_Should_VerifyStoredContentHash()
+    {
+        var root = CreateTemporaryPath();
+        Directory.CreateDirectory(root);
+        const string text = "Selected context";
+        var processor = new ResearchSharedContextProcessor(new LocalResearchContentStore(root));
+        var stored = await processor.ProcessFileAsync(
+            "notes.txt",
+            new MemoryStream(Encoding.UTF8.GetBytes(text)),
+            CancellationToken.None);
+        var reference = new SharedContextReference(
+            SharedContextKind.UploadedTextFile,
+            stored.DisplayName,
+            null,
+            stored.StorageKey,
+            stored.MediaType,
+            stored.SizeBytes,
+            stored.ContentHash,
+            ContentExtractionStatus.Ready);
+
+        var loaded = await processor.LoadAsync(reference, CancellationToken.None);
+
+        loaded.Content.Should().Be(text);
+        await File.WriteAllTextAsync(Path.Combine(root, stored.StorageKey), "Changed content");
+        var act = () => processor.LoadAsync(reference, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*integrity*");
+        Directory.Delete(root, recursive: true);
+    }
+
+    private static string CreateTemporaryPath() =>
+        Path.Combine(Path.GetTempPath(), $"certus-research-context-{Guid.NewGuid():N}");
+}

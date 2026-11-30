@@ -11,7 +11,7 @@ using Validator.Infrastructure.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 
 // Data-validation integration (spec 006): the transport-neutral validator
 // boundary consumed as a local NuGet package, with its durable storage root
@@ -26,6 +26,7 @@ builder.Services.AddScoped<ITradeService, Certus.Application.Trading.TradeServic
 builder.Services.AddScoped<IPlatformService, Certus.Application.Platform.PlatformService>();
 builder.Services.AddScoped<IPortfolioDeploymentService, Certus.Application.Platform.PortfolioDeploymentService>();
 builder.Services.AddScoped<Certus.Application.Research.IResearchQuestionService, Certus.Application.Research.ResearchQuestionService>();
+builder.Services.AddScoped<Certus.Application.Research.IResearchConversationService, Certus.Application.Research.ResearchConversationService>();
 
 builder.Services.AddMudServices();
 builder.Services.AddRazorComponents()

@@ -8,6 +8,7 @@ using Certus.Domain.Platform.Aggregates;
 using Certus.Domain.Platform.Entities;
 using Certus.Domain.Platform.Repositories;
 using Certus.Domain.Research.Aggregates;
+using Certus.Domain.Research.Entities;
 using Certus.Domain.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,6 +39,10 @@ public class CertusDbContext : DbContext
 
     // Research
     public DbSet<ResearchQuestion> ResearchQuestions => Set<ResearchQuestion>();
+    public DbSet<ResearchConversation> ResearchConversations => Set<ResearchConversation>();
+    public DbSet<ResearchConversationProposal> ResearchConversationProposals => Set<ResearchConversationProposal>();
+    public DbSet<SharedContextReference> ResearchSharedContextReferences => Set<SharedContextReference>();
+    public DbSet<QuestionObservationArtifact> QuestionObservationArtifacts => Set<QuestionObservationArtifact>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

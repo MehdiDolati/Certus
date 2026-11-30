@@ -1,0 +1,388 @@
+@page "/research/conversations/{Id:guid}"
+@inject IResearchConversationService ConversationService
+@inject IResearchQuestionService ResearchQuestionService
+@inject IResearchSharedContextProcessor SharedContextProcessor
+@inject ILogger<ResearchConversationDetail> Logger
+
+<PageTitle>Research Conversation - Certus</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="pa-6">
+    <MudLink Href="/research/conversations" Style="color: #94a3b8;">Back to conversations</MudLink>
+    <MudText Typo="Typo.h4" Class="mt-4" Style="color: white; font-weight: 700;">Research conversation</MudText>
+    <MudAlert Severity="Severity.Info" Class="my-4">
+        Research market context: Forex. Before sending, review the conversation and the explicitly selected sources shown below.
+        Only this disclosed content is submitted to the agent.
+    </MudAlert>
+
+    @if (_isLoading)
+    {
+        <MudSkeleton Animation="Animation.Wave" Height="180px" />
+    }
+    else if (_loadError is not null)
+    {
+        <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+    }
+    else if (_conversation is null)
+    {
+        <MudAlert Severity="Severity.Warning">This research conversation could not be found.</MudAlert>
+    }
+    else
+    {
+        <MudPaper Class="pa-4 mb-4" Style="background: #1e293b; border: 1px solid #334155; border-radius: 12px;">
+            <MudText Typo="Typo.h6" Style="color: white;">@_conversation.Status</MudText>
+            @if (_conversation.Outcome.HasValue)
+            {
+                <MudText Typo="Typo.body2" Style="color: #cbd5e1;">Outcome: @_conversation.Outcome</MudText>
+            }
+            @if (!string.IsNullOrWhiteSpace(_conversation.OutcomeRationale))
+            {
+                <MudText Typo="Typo.body2" Class="mt-2" Style="color: #cbd5e1;">
+                    Recommendation: @_conversation.OutcomeRationale
+                </MudText>
+            }
+            @if (_conversation.SourceQuestionId.HasValue)
+            {
+                <MudText Typo="Typo.body2" Class="mt-2" Style="color: #cbd5e1;">
+                    Source question: @(_sourceQuestion ?? $"Question {_conversation.SourceQuestionId}")
+                </MudText>
+            }
+        </MudPaper>
+
+        <MudPaper Class="pa-4 mb-4" Style="background: #1e293b; border: 1px solid #334155; border-radius: 12px;">
+            <MudText Typo="Typo.h6" Style="color: white;">Shared context</MudText>
+            <MudText Typo="Typo.body2" Class="mb-3" Style="color: #94a3b8;">
+                Up to 10 sources and 10 MiB total per conversation. Text/Markdown files: 5 MiB each.
+                HTTP(S) URLs: text/plain or text/html, 2 MiB, 15 seconds, at most five redirects.
+            </MudText>
+            @if (_conversation.SharedContextReferences.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Style="color: #94a3b8;">No sources have been selected.</MudText>
+            }
+            @foreach (var item in _sharedContext)
+            {
+                <MudPaper @key="item.Reference.Id" Class="pa-3 mt-3"
+                          Style="background: #0f172a; border-radius: 8px;">
+                    <MudText Typo="Typo.subtitle2" Style="color: white;">
+                        @item.Reference.DisplayName · @item.Reference.SizeBytes bytes · @item.Reference.MediaType
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mt-2" Style="color: #cbd5e1; white-space: pre-wrap;">
+                        @item.Content
+                    </MudText>
+                </MudPaper>
+            }
+
+            @if (_operationError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-3">@_operationError</MudAlert>
+            }
+
+            @if (_conversation.Status != ResearchConversationStatus.Completed)
+            {
+                <div class="d-flex flex-wrap align-center mt-4" style="gap: 12px;">
+                    <InputFile OnChange="AddFileContextAsync" accept=".txt,.md,text/plain,text/markdown" disabled="_isBusy" />
+                    <MudTextField T="string" Label="Researcher-provided HTTP(S) URL" Variant="Variant.Outlined"
+                                  @bind-Value="_url" Disabled="_isBusy" Style="min-width: 280px;" />
+                    <MudButton Variant="Variant.Outlined" OnClick="AddUrlContextAsync" Disabled="_isBusy || string.IsNullOrWhiteSpace(_url)">
+                        Add URL
+                    </MudButton>
+                </div>
+            }
+        </MudPaper>
+
+        <MudText Typo="Typo.h5" Class="mb-3" Style="color: white;">Conversation</MudText>
+        @foreach (var message in _conversation.Messages)
+        {
+            <MudPaper @key="message.Id" Class="pa-4 mb-3"
+                      Style="background: #1e293b; border: 1px solid #334155; border-radius: 12px;">
+                <MudText Typo="Typo.subtitle2" Style="color: #93c5fd;">@message.Role · @message.CreatedAt.ToLocalTime().ToString("g")</MudText>
+                <MudText Typo="Typo.body1" Class="mt-2" Style="color: white; white-space: pre-wrap;">@message.Content</MudText>
+                @foreach (var proposal in message.Proposals)
+                {
+                    <MudPaper @key="proposal.ProposalId" Class="pa-4 mt-4"
+                              Style="background: #0f172a; border: 1px solid #334155; border-radius: 10px;">
+                        <MudText Typo="Typo.h6" Style="color: white;">Question / Observation proposal</MudText>
+                        <MudText Typo="Typo.caption" Class="d-block mb-3" Style="color: #94a3b8;">
+                            @proposal.Readiness · @proposal.ReviewStatus
+                            @if (proposal.ApprovedArtifactId.HasValue)
+                            {
+                                <span> · Artifact @proposal.ApprovedArtifactId</span>
+                            }
+                        </MudText>
+                        @if (proposal.BlockingClarification is not null)
+                        {
+                            <MudAlert Severity="Severity.Warning" Class="mb-3">
+                                Clarification required: @proposal.BlockingClarification
+                            </MudAlert>
+                        }
+                        <MudText Typo="Typo.body2" Style="color: #cbd5e1; white-space: pre-wrap;">
+                            <strong>1. Raw input</strong><br />@proposal.Payload.RawInput<br /><br />
+                            <strong>2. Core observation / question</strong><br />@proposal.Payload.CoreObservationQuestion<br /><br />
+                            <strong>3. Context</strong><br />@proposal.Payload.Context<br /><br />
+                            <strong>4–5. Evidence and provenance</strong>
+                        </MudText>
+                        @if (proposal.Payload.EvidenceItems.Count == 0)
+                        {
+                            <MudText Typo="Typo.body2" Style="color: #94a3b8;">No evidence supplied.</MudText>
+                        }
+                        @foreach (var evidence in proposal.Payload.EvidenceItems)
+                        {
+                            <MudText Typo="Typo.body2" Class="ml-4" Style="color: #cbd5e1;">
+                                @evidence.Claim — @evidence.Provenance
+                                @if (evidence.SourceReference is not null)
+                                {
+                                    <span> (@evidence.SourceReference)</span>
+                                }
+                            </MudText>
+                        }
+                        <MudText Typo="Typo.body2" Class="mt-3" Style="color: #cbd5e1; white-space: pre-wrap;">
+                            <strong>6. Assumptions / interpretations</strong><br />@proposal.Payload.AssumptionsInterpretations<br /><br />
+                            <strong>7. Unknowns</strong><br />@proposal.Payload.Unknowns<br /><br />
+                            <strong>8. Primary research question</strong><br />@proposal.Payload.PrimaryResearchQuestion<br /><br />
+                            <strong>9. Related but independent questions</strong>
+                        </MudText>
+                        @foreach (var related in proposal.Payload.RelatedQuestions)
+                        {
+                            <MudText Typo="Typo.body2" Class="ml-4" Style="color: #cbd5e1;">@related</MudText>
+                        }
+                        <MudText Typo="Typo.body2" Class="mt-3" Style="color: #cbd5e1; white-space: pre-wrap;">
+                            <strong>10. Scope</strong><br />@proposal.Payload.Scope<br /><br />
+                            <strong>11. Open clarifications</strong><br />@proposal.Payload.OpenClarifications
+                        </MudText>
+
+                        @if (proposal.ReviewStatus == ProposalReviewStatus.Pending)
+                        {
+                            <div class="d-flex flex-wrap align-center mt-4" style="gap: 12px;">
+                                <MudTextField T="string" Label="Approved artifact name" Variant="Variant.Outlined"
+                                              @bind-Value="_artifactName" Disabled="_isBusy" />
+                                <MudTextField T="string" Label="Logical storage-location label (1–200 characters)"
+                                              Variant="Variant.Outlined" MaxLength="200" @bind-Value="_storageLocation"
+                                              Disabled="_isBusy || proposal.Readiness != FormulationReadiness.ReadyForReview" />
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                           OnClick="@(() => ApproveProposalAsync(proposal.ProposalId))"
+                                           Disabled="_isBusy || proposal.Readiness != FormulationReadiness.ReadyForReview
+                                               || string.IsNullOrWhiteSpace(_artifactName)
+                                               || string.IsNullOrWhiteSpace(_storageLocation)
+                                               || _storageLocation.Trim().Length > 200">
+                                    Approve
+                                </MudButton>
+                                <MudButton Variant="Variant.Outlined" Color="Color.Error"
+                                           OnClick="@(() => RejectProposalAsync(proposal.ProposalId))" Disabled="_isBusy">
+                                    Reject
+                                </MudButton>
+                            </div>
+                        }
+                    </MudPaper>
+                }
+            </MudPaper>
+        }
+
+        @if (_operationError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="my-3">@_operationError</MudAlert>
+        }
+
+        @if (_conversation.Status == ResearchConversationStatus.Completed)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ResumeAsync" Disabled="_isBusy">
+                Resume conversation
+            </MudButton>
+        }
+        else
+        {
+            <MudPaper Class="pa-4 mt-4" Style="background: #1e293b; border: 1px solid #334155; border-radius: 12px;">
+                <form @onsubmit="SendMessageAsync" @onsubmit:preventDefault>
+                    <MudTextField T="string" Label="Your message" Variant="Variant.Outlined" Lines="4"
+                                  Immediate="true" @bind-Value="_message" Disabled="_isBusy" />
+                    <MudCheckBox T="bool" @bind-Value="_disclosureConfirmed" Disabled="_isBusy">
+                        I reviewed the conversation, source question, and selected content shown above.
+                    </MudCheckBox>
+                    <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
+                               Disabled="_isBusy || string.IsNullOrWhiteSpace(_message) || !_disclosureConfirmed">
+                        @if (_isBusy)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            <span>Submitting</span>
+                        }
+                        else
+                        {
+                            <span>Send message to agent</span>
+                        }
+                    </MudButton>
+                </form>
+            </MudPaper>
+        }
+    }
+</MudContainer>
+
+@code {
+    private const long MaxFileBytes = 5 * 1024 * 1024;
+    [Parameter] public Guid Id { get; set; }
+
+    private ResearchConversation? _conversation;
+    private List<SharedContextDisclosure> _sharedContext = [];
+    private bool _isLoading = true;
+    private bool _isBusy;
+    private bool _disclosureConfirmed;
+    private string? _sourceQuestion;
+    private string? _loadError;
+    private string? _operationError;
+    private string _message = string.Empty;
+    private string _url = string.Empty;
+    private string _artifactName = string.Empty;
+    private string _storageLocation = string.Empty;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadConversationAsync();
+    }
+
+    private async Task LoadConversationAsync()
+    {
+        _isLoading = true;
+        _loadError = null;
+        _conversation = null;
+        _sourceQuestion = null;
+        _sharedContext.Clear();
+        try
+        {
+            _conversation = await ConversationService.GetByIdAsync(Id);
+            if (_conversation is null)
+            {
+                return;
+            }
+
+            if (_conversation.SourceQuestionId.HasValue)
+            {
+                var question = await ResearchQuestionService.GetByIdAsync(_conversation.SourceQuestionId.Value);
+                _sourceQuestion = question?.QuestionText;
+            }
+
+            foreach (var reference in _conversation.SharedContextReferences)
+            {
+                var context = await SharedContextProcessor.LoadAsync(reference, CancellationToken.None);
+                _sharedContext.Add(new SharedContextDisclosure(reference, context.Content));
+            }
+        }
+        catch (Exception exception) when (exception is ResearchConversationPersistenceException
+            or ResearchQuestionPersistenceException
+            or IOException
+            or InvalidOperationException)
+        {
+            Logger.LogError(exception, "Failed to load research conversation {ResearchConversationId}.", Id);
+            _loadError = exception.Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task AddFileContextAsync(InputFileChangeEventArgs eventArgs)
+    {
+        var file = eventArgs.File;
+        await RunOperationAsync(async () =>
+        {
+            await using var stream = file.OpenReadStream(MaxFileBytes);
+            await ConversationService.AddFileContextAsync(Id, file.Name, stream);
+            _disclosureConfirmed = false;
+            await LoadConversationAsync();
+        });
+    }
+
+    private async Task AddUrlContextAsync()
+    {
+        if (!Uri.TryCreate(_url, UriKind.Absolute, out var url))
+        {
+            _operationError = "Enter an absolute HTTP(S) URL.";
+            return;
+        }
+
+        await RunOperationAsync(async () =>
+        {
+            await ConversationService.AddUrlContextAsync(Id, url);
+            _url = string.Empty;
+            _disclosureConfirmed = false;
+            await LoadConversationAsync();
+        });
+    }
+
+    private async Task SendMessageAsync()
+    {
+        _operationError = null;
+        await RunOperationAsync(async () =>
+        {
+            await ConversationService.SendMessageAsync(Id, _message);
+            _message = string.Empty;
+            _disclosureConfirmed = false;
+            await LoadConversationAsync();
+        });
+    }
+
+    private async Task ResumeAsync()
+    {
+        await RunOperationAsync(async () =>
+        {
+            await ConversationService.ResumeAsync(Id);
+            await LoadConversationAsync();
+        });
+    }
+
+    private async Task ApproveProposalAsync(Guid proposalId)
+    {
+        if (string.IsNullOrWhiteSpace(_artifactName)
+            || string.IsNullOrWhiteSpace(_storageLocation)
+            || _storageLocation.Trim().Length > 200)
+        {
+            _operationError = "Provide an artifact name and a logical storage label of 1–200 characters.";
+            return;
+        }
+
+        await RunOperationAsync(async () =>
+        {
+            await ConversationService.ApproveProposalAsync(
+                Id,
+                proposalId,
+                _artifactName,
+                _storageLocation);
+            _artifactName = string.Empty;
+            _storageLocation = string.Empty;
+            await LoadConversationAsync();
+        });
+    }
+
+    private async Task RejectProposalAsync(Guid proposalId)
+    {
+        await RunOperationAsync(async () =>
+        {
+            await ConversationService.RejectProposalAsync(Id, proposalId);
+            await LoadConversationAsync();
+        });
+    }
+
+    private async Task RunOperationAsync(Func<Task> operation)
+    {
+        _operationError = null;
+        _isBusy = true;
+        try
+        {
+            await operation();
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or ArgumentException
+            or KeyNotFoundException
+            or IOException
+            or HttpRequestException
+            or ResearchConversationPersistenceException
+            or OperationCanceledException)
+        {
+            Logger.LogError(exception, "A research conversation operation failed for {ResearchConversationId}.", Id);
+            _operationError = exception.Message;
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private sealed record SharedContextDisclosure(SharedContextReference Reference, string Content);
+}
