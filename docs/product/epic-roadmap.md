@@ -1,7 +1,7 @@
 # Certus Product Epic Roadmap
 
-**Status:** Proposed sequencing baseline for future Spec Kit feature work  
-**Prepared:** 2026-11-29  
+**Status:** Proposed sequencing baseline for future Spec Kit feature work
+**Prepared:** 2026-11-30
 **Audience:** Product owner, researcher, and implementation contributors
 
 ## Purpose
@@ -12,11 +12,11 @@ An epic is a product outcome, not a single Spec Kit specification or an implemen
 
 This roadmap records the scope choices confirmed for the next implementation sequence:
 
-- First useful release: a human-operated research and evidence workflow.
+- First useful release: a human-directed research and evidence workflow with bounded agent-assisted idea intake.
 - Initial operating model: solo researcher and local/single deployment.
 - Initial market: Forex.
 - Data and experiment results: manually entered or referenced initially.
-- AI: introduce after the manual research workflow is useful.
+- AI: use a bounded agent for E1 idea intake; defer broader AI assistance until the manual research workflow is useful.
 - Persian/RTL: defer the user-facing bilingual feature to a later phase.
 - No internal backtesting engine, paper trading, or live broker execution in the first useful release.
 
@@ -25,6 +25,8 @@ This roadmap records the scope choices confirmed for the next implementation seq
 This roadmap is narrower and differently sequenced than some existing product documents. In particular, [MVP Scope](mvp-scope.md) includes live monitoring and AI assistance in its MVP, while [Feature Map](feature-map.md) places several features in earlier phases than this roadmap does. The Constitution now permits a dedicated Research context, approved initially for research-question ownership. Ownership of datasets and improvement proposals remains undecided and must not be inferred from that decision.
 
 On 2026-11-29, the product owner authorized planning `002-research-question` against its clarified feature specification and this roadmap's scope only. This does not resolve roadmap authority or product-document conflicts for later features.
+
+On 2026-11-30, the product owner promoted agent-assisted research idea refinement to the next E1 feature after create-and-view questions. This does not authorize advanced E10 assistance, automated data acquisition, backtesting, or trading operations.
 
 Before asking Spec Kit to plan features that depend on these differences:
 
@@ -40,7 +42,9 @@ Until these items are resolved, use this document as the proposed sequencing gui
 The first useful release should let a researcher complete and revisit this loop:
 
 ```text
-Research question
+Idea conversation (optional user-provided files/links)
+    -> one or more Question / Observation drafts, individually approved before persistence
+       OR a retained not-worth-pursuing outcome
     -> observation and hypothesis
     -> dataset and provenance
     -> experiment plan and manual result
@@ -49,7 +53,7 @@ Research question
     -> linked strategy definition
 ```
 
-Each step should be traceable and useful without AI, automated backtesting, or trading execution. Failed, rejected, and inconclusive work remains part of the research record.
+After idea intake, each research and evidence step should be traceable and human-reviewed. Dataset acquisition and experiment execution remain manual; backtesting and trading execution are excluded. Failed, rejected, and inconclusive work remains part of the research record.
 
 ## Recommended phases
 
@@ -57,17 +61,17 @@ Each step should be traceable and useful without AI, automated backtesting, or t
 
 Resolve the conflicting scope and architecture inputs before creating feature plans. This is a prerequisite phase, not a request to build general-purpose infrastructure.
 
-### Phase 1 — Deliver a useful manual research loop
+### Phase 1 — Deliver a dependable solo research workspace
 
-Build the smallest persistent workflow that captures research questions, hypotheses, datasets, experiments, results, evidence, decisions, and strategy references. Keep data acquisition and experiment execution manual.
+Start with durable research-question capture and agent-assisted idea refinement. Then build the human-directed workflow for hypotheses, datasets, experiments, results, evidence, decisions, and strategy references. Keep market-data acquisition and experiment execution manual.
 
 ### Phase 2 — Improve research discovery and external workflows
 
 Make previous research easier to retrieve and standardize the import of external tool results when actual use demonstrates the need.
 
-### Phase 3 — Govern strategy transitions and add bounded AI assistance
+### Phase 3 — Govern strategy transitions and extend bounded AI assistance
 
-Establish evidence-based lifecycle gates before adding AI recommendations or strategy promotion workflows.
+Establish evidence-based lifecycle gates before adding advanced AI research assistance or strategy promotion workflows. The initial agent-assisted idea-refinement workflow is an E1 intake capability; it does not authorize strategy promotion or trading.
 
 ### Phase 4 — Extend data, operations, localization, and improvement management
 
@@ -101,11 +105,12 @@ Add these capabilities as independent increments. Live execution remains a separ
 ### E1 — Provide a dependable solo research workspace
 
 **Priority:** First useful release  
-**Outcome:** A solo researcher can create, revisit, and manage research work with durable records.
+**Outcome:** A solo researcher can capture and revisit research questions, refine ideas through a human-directed agent conversation, and retain individually approved Question / Observation artifacts or a not-worth-pursuing outcome.
 
 **Candidate Spec Kit features**
 
 - Create and view a research question.
+- Chat with an agent about an idea, optionally sharing files or links, and receive clarifying questions until one or more Question / Observation drafts are ready or the agent recommends not pursuing the idea. Each draft requires individual human approval before persistence. This is the next implementable feature after create-and-view; see the [feature specification](../../specs/003-agent-assisted-research-intake/spec.md).
 - Update or change the status of a research question.
 - Show related research artifacts from a question.
 
@@ -113,11 +118,13 @@ Add these capabilities as independent increments. Live execution remains a separ
 
 - A local, single-researcher workflow.
 - Persistent records, stable identifiers, timestamps, and clear validation feedback.
+- Agent-assisted intake uses only researcher-provided messages, files, links, and an optional source question. Draft artifacts require individual human approval; the researcher decides whether to pursue generated ideas.
+- Forex is the initial research context; no market-data connection is required for idea refinement.
 - Only the storage, backup, configuration, and audit behavior required by the selected user journeys.
 
-**Not included:** Multi-user tenancy, hosted collaboration, or a new identity platform unless a concrete requirement emerges.
+**Not included:** Multi-user tenancy, hosted collaboration, or a new identity platform unless a concrete requirement emerges. E1 agent intake does not include provider-based market-data ingestion, backtesting, experiment execution, strategy deployment, or trading operations.
 
-**Depends on:** E0.
+**Depends on:** E0 and the create-and-view research-question capability. The intake feature must resolve provider disclosure, shared-file handling, and user-provided-link retrieval constraints before implementation. E2 and E3 are not prerequisites for idea intake.
 
 ---
 
@@ -300,15 +307,15 @@ Add these capabilities as independent increments. Live execution remains a separ
 
 ---
 
-### E10 — Add a bounded AI research assistant
+### E10 — Extend bounded AI research assistance
 
-**Priority:** After the manual research loop  
-**Outcome:** AI can assist with a defined research task while the human remains responsible for review and decisions.
+**Priority:** After the manual research loop and E1 idea intake
+**Outcome:** AI can assist with defined research tasks beyond initial idea refinement while the human remains responsible for review and decisions.
 
 **Candidate Spec Kit features**
 
 - Summarize selected research records.
-- Draft candidate questions or hypotheses for human review.
+- Suggest hypotheses from recorded observations for human review.
 - Analyze submitted experiment results with evidence and limitations cited.
 
 **Includes**
@@ -317,7 +324,7 @@ Add these capabilities as independent increments. Live execution remains a separ
 - Explicitly scoped tool access and provider-neutral integration.
 - Execution history, failures, duration, and cost tracking.
 
-**Not included:** Autonomous deployment, live trading, unrestricted tools, or mandatory multi-agent collaboration.
+**Not included:** Autonomous deployment, live trading, unrestricted tools, mandatory multi-agent collaboration, or the initial idea-intake conversation specified under E1.
 
 **Depends on:** E2, E4, E5, and the relevant observability/permission decisions.
 

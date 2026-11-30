@@ -156,7 +156,7 @@ Certus uses a layered modular-monolith structure:
 - [x] T050 [P] Run the focused Component test command from `specs/002-research-question/quickstart.md`
 - [x] T051 [P] Run the focused Architecture test command from `specs/002-research-question/quickstart.md`
 - [x] T052 Run the required CI test sequence from `specs/002-research-question/quickstart.md`: Domain, Application, Infrastructure, Integration, and Architecture
-- [ ] T053 Perform the manual end-to-end smoke check in `specs/002-research-question/quickstart.md`, including restart durability and save/retrieval failure states (blocked: local SQL Server is stopped and could not be started due to service permissions; Docker daemon is unavailable)
+- [x] T053 Perform the manual end-to-end smoke check in `specs/002-research-question/quickstart.md`, including restart durability and save/retrieval failure states
 - [x] T054 Review `specs/002-research-question/spec.md` and `specs/002-research-question/tasks.md` for acceptance/test traceability before implementation handoff
 
 ---

@@ -10,6 +10,7 @@ This project follows **spec-driven development**. Individual specs live in the `
 | [Strategy Entity](specs/domain/strategy.md) | `specs/domain/` | Strategy entity rules, weight constraints |
 | [Trade & PerformanceSnapshot](specs/domain/trading.md) | `specs/domain/` | Trade lifecycle, PnL calculation, snapshots |
 | [Create and View a Research Question](specs/002-research-question/spec.md) | `specs/002-research-question/` | Human-authored question capture, persistence, listing, and detail view |
+| [Agent-Assisted Research Idea Refinement](specs/003-agent-assisted-research-intake/spec.md) | `specs/003-agent-assisted-research-intake/` | Formulate Question / Observation drafts for individual human approval |
 | [Portfolio Dashboard](specs/features/portfolio-dashboard.md) | `specs/features/` | Dashboard page: KPIs, table, filters, sorting |
 | [Portfolio Detail](specs/features/portfolio-detail.md) | `specs/features/` | Detail report: charts, strategies, trade log |
 | [Clean Architecture](specs/architecture/clean-architecture.md) | `specs/architecture/` | Layer rules, dependency constraints, NetArchTest |
