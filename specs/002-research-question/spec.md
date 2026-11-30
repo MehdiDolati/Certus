@@ -123,3 +123,18 @@ It does not include:
 - Acceptance scenarios MUST have corresponding automated tests written before implementation, in accordance with the Certus Constitution.
 - The implementation plan MUST preserve the repository's clean-architecture and bounded-context dependency rules.
 - This specification is a product contract; storage technology, exact file placement within the Research context, and UI composition are for the planning phase to determine.
+
+## Test Mapping
+
+| Acceptance Criterion | Test File | Test Method |
+|---|---|---|
+| US1/AC-001 | `tests/Certus.ComponentTests/Research/ResearchQuestionCreateTests.cs` | `ResearchQuestionCreate_ValidQuestion_Should_ShowSuccessAndSavedRecord` |
+| US1/AC-002 | `tests/Certus.ComponentTests/Research/ResearchQuestionCreateTests.cs` | `ResearchQuestionCreate_EmptyOrWhitespace_Should_RequireQuestion` |
+| US1/AC-003 | `tests/Certus.ComponentTests/Research/ResearchQuestionCreateTests.cs` | `ResearchQuestionCreate_SaveFailure_Should_ShowFailureWithoutSuccess` |
+| US1/AC-004 | `tests/Certus.ComponentTests/Research/ResearchQuestionCreateTests.cs` | `ResearchQuestionCreate_PreservedWhitespace_Should_RemainExact` |
+| US2/AC-001 | `tests/Certus.ComponentTests/Research/ResearchQuestionListTests.cs` | `ResearchQuestionList_WithSavedQuestions_Should_ShowReadableItems` |
+| US2/AC-002 | `tests/Certus.ComponentTests/Research/ResearchQuestionDetailTests.cs` | `ResearchQuestionDetail_SavedQuestion_Should_ShowTextAndCreationDate` |
+| US2/AC-003 | `tests/Certus.IntegrationTests/Research/ResearchQuestionIntegrationTests.cs` | `ResearchQuestionIntegration_Restart_Should_PreserveSavedQuestion` |
+| US2/AC-004 | `tests/Certus.ComponentTests/Research/ResearchQuestionListTests.cs` | `ResearchQuestionList_NoSavedQuestions_Should_ShowEmptyState` |
+| US2/AC-005 | `tests/Certus.ComponentTests/Research/ResearchQuestionListTests.cs` | `ResearchQuestionList_NewestFirst_Should_OrderByCreationTime` |
+| US2/AC-006 | `tests/Certus.ComponentTests/Research/ResearchQuestionDetailTests.cs` | `ResearchQuestionDetail_LineBreaksAndUnicode_Should_RemainIntact` |
