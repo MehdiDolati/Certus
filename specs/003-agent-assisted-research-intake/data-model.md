@@ -19,7 +19,7 @@ ResearchConversation
     1 ───── 0..* QuestionObservationArtifact
 
 ResearchConversationMessage
-    1 ───── 0..* pending formulation proposals (message payload; not artifacts)
+    1 ───── 0..* ResearchConversationProposal (proposals; not artifacts)
 
 QuestionObservationArtifact
     1 ───── 0..* FormulationEvidence
@@ -65,9 +65,51 @@ Persistence failures or agent failures do not perform a terminal transition.
 | `Role` | `ResearchConversationMessageRole` | Yes | `Researcher` or `Agent`. |
 | `Content` | `string` | Yes | Verbatim researcher text or agent response text. |
 | `CreatedAt` | `DateTime` UTC | Yes | Message creation time. |
-| `ProposalPayload` | Typed nullable payload | No | Structured proposal(s) carried by an agent message for review. Not a persisted artifact and has no artifact identity. |
+| `Proposals` | Child collection | No | Structured proposals carried by an agent message for review. Proposals are not persisted artifacts. |
 
-The first researcher idea message also supplies `InitialRawInput`. Proposal payloads use a separate `ProposalId` for approval correlation; that identifier MUST NOT be reused as the approved artifact's `Id`.
+The first researcher idea message also supplies `InitialRawInput`.
+
+## `ResearchConversationProposal`
+
+A proposal is durable conversation content that supports review after reload; it is not a registered Question / Observation artifact. Its `ProposalId` is only an approval-correlation identifier and MUST NOT be reused as the artifact's `Id`.
+
+| Property | Type | Required | Rules |
+|---|---|---:|---|
+| `ProposalId` | `Guid` | Yes | Unique within the conversation; not an artifact identity. |
+| `ConversationId` | `Guid` | Yes | Parent conversation. |
+| `MessageId` | `Guid` | Yes | Agent message that presented the proposal. |
+| `Payload` | `QuestionObservationContent` | Yes | Contains the eleven sections and meets the formulation contract before readiness is `ReadyForReview`. |
+| `Readiness` | Enum | Yes | `ReadyForReview` or `NeedsClarification`. |
+| `BlockingClarification` | `string?` | Conditional | Required when readiness is `NeedsClarification`; otherwise null. |
+| `ReviewStatus` | Enum | Yes | `Pending`, `Approved`, or `Rejected`; initialized as `Pending`. |
+| `ApprovedArtifactId` | `Guid?` | Conditional | Set only when review status is `Approved`; points to the artifact created in the same transaction. |
+
+The database enforces uniqueness of `(ConversationId, ProposalId)`. Rejecting a proposal changes its review status but does not create an artifact or change the conversation lifecycle.
+
+## `QuestionObservationContent`
+
+This value object is shared by a proposal's `Payload` and an approved artifact's `Content`. It is the typed representation of the eleven-section formulation contract.
+
+| Property | Type | Required | Rules |
+|---|---|---:|---|
+| `RawInput` | `string` | Yes | Exact initial free-form input, including language, script, wording, and formatting. |
+| `CoreObservationQuestion` | `string` | Yes | Section 2; state the core observation/question without adding unsupported claims. |
+| `Context` | `string` | Yes | Section 3; distinguish supplied context from inference. |
+| `EvidenceItems` | Collection of `QuestionObservationEvidence` | Yes | Sections 4 and 5; each item identifies claim and provenance/status. May be empty when none is supplied. |
+| `AssumptionsInterpretations` | `string` | Yes | Section 6; keep assumptions and interpretations distinct from evidence. |
+| `Unknowns` | `string` | Yes | Section 7; identify material unknowns. |
+| `PrimaryResearchQuestion` | `string` | Yes | Section 8; exactly one specific, answerable, scoped primary question. |
+| `RelatedQuestions` | Collection of `string` | Yes | Section 9; related independent questions, never merged into the primary question. May be empty. |
+| `Scope` | `string` | Yes | Section 10; state the research scope. |
+| `OpenClarifications` | `string` | Yes | Section 11; state unresolved clarifications or that none remain. |
+
+### `QuestionObservationEvidence`
+
+| Property | Type | Required | Rules |
+|---|---|---:|---|
+| `Claim` | `string` | Yes | Concise evidence statement; do not turn assumptions into evidence. |
+| `Provenance` | `EvidenceProvenance` | Yes | `UserReported`, `FirstHand`, or `Traceable`. User-reported information is never independently verified. |
+| `SourceReference` | `string?` | Conditional | Required for `Traceable`; names the user-shared source or Certus artifact. |
 
 ## `SharedContextReference`
 
@@ -85,7 +127,7 @@ The first researcher idea message also supplies `InitialRawInput`. Proposal payl
 | `ExtractionStatus` | Enum | Yes | `Ready`, `Unsupported`, or `Failed`; unsupported or failed content is never silently passed to the agent. |
 | `CreatedAt` | `DateTime` UTC | Yes | When the context was added. |
 
-Only UTF-8 plain text and Markdown files are accepted initially, up to 5 MiB per file. User-provided URLs are restricted to HTTP(S), readable text media types, and a 2 MiB response limit. The UI must communicate these constraints. URL redirects and resolved addresses are revalidated; local, private, link-local, and loopback destinations are blocked.
+Only UTF-8 plain text and Markdown files are accepted initially, up to 5 MiB per file. User-provided URLs are restricted to HTTP(S), readable text media types, and a 2 MiB response limit, with a 15-second total timeout and at most five redirects. The UI must communicate these constraints. URL redirects and resolved addresses are revalidated; local, private, link-local, and loopback destinations are blocked. Uploaded files and fetched snapshots remain in the configured local storage root until that root is manually removed; no per-file or per-conversation deletion UI is included.
 
 ## `QuestionObservationArtifact` Aggregate
 
@@ -98,18 +140,9 @@ Only UTF-8 plain text and Markdown files are accepted initially, up to 5 MiB per
 | `SourceQuestionId` | `Guid?` | No | Optional original question; immutable through this workflow. |
 | `StorageLocation` | `string` | Yes | Researcher-approved logical location. |
 | `ApprovedAt` | `DateTime` UTC | Yes | Approval timestamp. |
-| `RawInput` | `string` | Yes | Exact initial free-form input. |
-| `CoreObservationQuestion` | `string` | Yes | Output section 2. |
-| `Context` | `string` | Yes | Output section 3. |
-| `EvidenceItems` | Child collection | No | Existing evidence and provenance/status shown in sections 4 and 5. |
-| `AssumptionsInterpretations` | `string` | Yes | Output section 6. |
-| `Unknowns` | `string` | Yes | Output section 7. |
-| `PrimaryResearchQuestion` | `string` | Yes | Exactly one primary, scoped question. |
-| `RelatedQuestions` | Child collection | No | Separate related-but-independent questions; never merged into the primary question. |
-| `Scope` | `string` | Yes | Output section 10. |
-| `OpenClarifications` | `string` | Yes | Output section 11. |
+| `Content` | `QuestionObservationContent` | Yes | Immutable approved content with all eleven sections. |
 
-The renderer presents these fields in the exact contract order:
+The renderer presents `Content` in the exact contract order:
 
 1. Raw Input
 2. Core Observation / Question
@@ -123,12 +156,28 @@ The renderer presents these fields in the exact contract order:
 10. Scope
 11. Open Clarifications
 
-`FormulationEvidence` records the claim, provenance category (`UserReported`, `FirstHand`, or `Traceable`), and a named user-shared or Certus source reference where applicable. User-reported evidence must never be labelled independently verified. Related questions are stored as distinct child records.
+## `FormulationEvidence`
+
+| Property | Type | Required | Rules |
+|---|---|---:|---|
+| `Id` | `Guid` | Yes | Stable evidence-item identity. |
+| `ArtifactId` | `Guid` | Yes | Parent Question / Observation artifact. |
+| `Claim` | `string` | Yes | Concise evidence statement; do not turn assumptions into evidence. |
+| `Provenance` | Enum | Yes | `UserReported`, `FirstHand`, or `Traceable`. User-reported information is never independently verified. |
+| `SourceReference` | `string?` | Conditional | Required for `Traceable`; names the user-shared source or Certus artifact. |
+
+## `RelatedResearchQuestion`
+
+| Property | Type | Required | Rules |
+|---|---|---:|---|
+| `Id` | `Guid` | Yes | Stable related-question identity. |
+| `ArtifactId` | `Guid` | Yes | Parent Question / Observation artifact. |
+| `QuestionText` | `string` | Yes | A distinct related inquiry; never merged into the primary research question. |
 
 ## Persistence Invariants
 
-- A proposal payload in a conversation message is not an artifact record.
-- Approval validates the selected proposal, artifact name, and storage location, then persists the artifact and conversation relationship in one database transaction.
+- A `ResearchConversationProposal` is conversation content, not an artifact record.
+- Approval validates the selected proposal, artifact name, and storage location, then persists the artifact and updates the proposal relationship in one database transaction.
 - A unique constraint on `(SourceConversationId, ProposalId)` prevents duplicate approval from creating duplicate artifacts.
 - Rejection creates no artifact and does not change conversation lifecycle status.
 - Conversation completion is independent of proposal approval.

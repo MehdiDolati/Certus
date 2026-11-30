@@ -26,14 +26,14 @@
 
 ### Store explicitly shared content locally and retain provenance
 
-- **Decision**: Store uploaded file bytes and fetched text snapshots under a configurable application data root; store generated opaque storage keys, original names/URLs, media type, size, hash, and extraction status in the database. Do not use user filenames as paths. Send content to the agent only as part of a researcher-submitted turn after provider disclosure.
+- **Decision**: Store uploaded file bytes and fetched text snapshots under a configurable application data root; store generated opaque storage keys, original names/URLs, media type, size, hash, and extraction status in the database. Retain shared content until the local storage root is manually removed; this feature has no per-file or per-conversation deletion UI. Do not use user filenames as paths. Send content to the agent only as part of a researcher-submitted turn after provider disclosure.
 - **Initial supported content**: UTF-8 plain text and Markdown files, up to 5 MiB per file; HTTP(S) links that return readable `text/plain` or `text/html`, up to 2 MiB of response content. Unsupported or oversized content is rejected with a clear message, not silently truncated. These initial limits and formats must be visible in the UI.
 - **Rationale**: The existing Dashboard already uses Blazor `InputFile`, and the data-validation feature demonstrates a configurable local storage root. No generic document extraction or file-storage service currently exists.
 - **Alternatives considered**: Persisting uploaded content only in Blazor component memory was rejected because it would not survive reloads. Deriving paths from uploaded names was rejected as unsafe. Broad document-format support was deferred because it would require format-specific extraction dependencies.
 
 ### Fetch only submitted URLs with defensive network and content limits
 
-- **Decision**: Accept only `http` and `https`; fetch only the exact URLs submitted by the researcher; use bounded timeouts and response sizes; validate every redirect and resolved address to prevent access to loopback, private, link-local, or other non-public destinations; accept only the supported text media types; do not execute scripts, follow page links, or crawl.
+- **Decision**: Accept only `http` and `https`; fetch only the exact URLs submitted by the researcher; enforce a 15-second total timeout, a maximum of five redirects, and the 2 MiB response limit; validate every redirect and resolved address to prevent access to loopback, private, link-local, or other non-public destinations; accept only the supported text media types; do not execute scripts, follow page links, or crawl.
 - **Rationale**: The spec permits fetching researcher-provided URLs but excludes independent search/crawling. Backend URL fetching must not turn a user-supplied URL into arbitrary access to local or private network resources.
 - **Alternatives considered**: Fetching in the browser or following redirects without revalidation was rejected because it does not provide reliable server-side controls. Crawling linked pages is explicitly out of scope.
 

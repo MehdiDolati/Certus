@@ -8,7 +8,7 @@
 - A deployment-supplied implementation of the provider-neutral agent boundary and its configuration. This feature does not include a concrete AI provider adapter; without one, the Dashboard must report that the agent is unavailable.
 - A writable local research-content storage root. The default is `AppData/research-intake` under the Dashboard content root; deployments may override it through the feature's storage-root setting.
 
-Initially supported uploads are UTF-8 plain text and Markdown, up to 5 MiB per file. Explicit user-provided HTTP(S) links may return readable `text/plain` or `text/html` content up to 2 MiB. Unsupported, inaccessible, oversized, or unsafe-to-fetch content must be reported and must not be sent to the agent.
+Initially supported uploads are UTF-8 plain text and Markdown, up to 5 MiB per file. Explicit user-provided HTTP(S) links may return readable `text/plain` or `text/html` content up to 2 MiB, with a 15-second total timeout and no more than five redirects. Unsupported, inaccessible, oversized, or unsafe-to-fetch content must be reported and must not be sent to the agent. Shared files and fetched snapshots remain in the configured local storage root until it is manually removed; there is no per-file or per-conversation deletion UI.
 
 ## Automated Validation
 

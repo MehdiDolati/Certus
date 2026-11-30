@@ -93,8 +93,11 @@ src/
 │       │   └── QuestionObservationArtifact.cs
 │       ├── Entities/
 │       │   ├── ResearchConversationMessage.cs
+│       │   ├── ResearchConversationProposal.cs
 │       │   ├── SharedContextReference.cs
 │       │   └── FormulationEvidence.cs
+│       ├── ValueObjects/
+│       │   └── QuestionObservationContent.cs
 │       ├── Enums/
 │       └── Repositories/
 ├── Certus.Application/

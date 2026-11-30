@@ -25,7 +25,8 @@
 
 - The Research bounded context owns conversation records and approved Question / Observation artifacts. Agent orchestration remains at the Coordination/provider boundary; domain contexts MUST NOT reference each other's implementation types.
 - The feature consumes a provider-neutral agent integration boundary. A concrete provider adapter and its credentials are deployment-owned prerequisites and are not selected or implemented by this feature.
-- Initial shared-content support is UTF-8 plain text and Markdown files up to 5 MiB each, plus explicitly supplied HTTP(S) links returning readable `text/plain` or `text/html` up to 2 MiB. The UI MUST communicate these limits; unsupported content MUST be reported. URL redirects and resolved addresses MUST be checked to block private, loopback, and link-local destinations.
+- Initial shared-content support is UTF-8 plain text and Markdown files up to 5 MiB each, plus explicitly supplied HTTP(S) links returning readable `text/plain` or `text/html` up to 2 MiB. URL retrieval MUST have a 15-second total timeout, allow no more than five redirects, and revalidate every redirect and resolved address to block private, loopback, and link-local destinations. The UI MUST communicate these limits; unsupported content MUST be reported.
+- Uploaded files and fetched text snapshots remain in the configured local storage root until that root is manually removed. This feature provides no per-file or per-conversation deletion UI.
 
 ## Epic Traceability
 
