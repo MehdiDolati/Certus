@@ -21,6 +21,12 @@
 - The AC001 contract supplies the formulation format and quality gate. Its Project Zero-specific names, artifacts, and repository references do not automatically apply to Certus.
 - The agent can use the current conversation, its optional source question, and files or URLs explicitly shared by the researcher. It may fetch those URLs, but does not independently search for or crawl additional sources.
 
+### Planning decisions — 2026-11-30
+
+- The Research bounded context owns conversation records and approved Question / Observation artifacts. Agent orchestration remains at the Coordination/provider boundary; domain contexts MUST NOT reference each other's implementation types.
+- The feature consumes a provider-neutral agent integration boundary. A concrete provider adapter and its credentials are deployment-owned prerequisites and are not selected or implemented by this feature.
+- Initial shared-content support is UTF-8 plain text and Markdown files up to 5 MiB each, plus explicitly supplied HTTP(S) links returning readable `text/plain` or `text/html` up to 2 MiB. The UI MUST communicate these limits; unsupported content MUST be reported. URL redirects and resolved addresses MUST be checked to block private, loopback, and link-local destinations.
+
 ## Epic Traceability
 
 - **Epic**: E1 — Provide a dependable solo research workspace.
@@ -92,6 +98,8 @@ As a solo researcher, I want to discuss an idea with an agent and share relevant
 - **NFR-004**: The agent MUST NOT introduce independently researched external claims at the formulation stage.
 
 ## Data Model
+
+**Bounded-context ownership**: `ResearchConversation` and approved Question / Observation artifacts belong to the Research context. Provider invocation and agent orchestration are outside the Research domain model.
 
 ### Research Conversation
 
@@ -230,8 +238,9 @@ It does not include editing or overwriting an existing research question, saving
 ## Dependencies and Assumptions
 
 - The feature depends on the existing create-and-view research-question capability.
-- The deployment has a configured AI agent/provider. Provider credentials and provider selection UI are outside this feature; missing configuration must be reported clearly.
+- The deployment supplies a configured implementation of the provider-neutral agent boundary. This repository currently has no AI runtime or provider adapter; selecting and implementing a concrete provider adapter and supplying credentials are external prerequisites. Missing or unavailable configuration must be reported clearly.
 - AC001 is adopted for formulation format, quality gate, and human approval; its Project Zero-specific references are not treated as Certus artifacts.
 - A draft Question / Observation artifact is separate from the existing plain-text `ResearchQuestion` record. The researcher approves each draft before it is assigned an artifact identity/location and persisted.
 - The researcher decides whether to pursue any generated idea. The agent's recommendation does not approve, reject, or execute research or trading activity.
+- Initial shared-content support and URL retrieval limits are defined above; unsupported, unsafe, inaccessible, or oversized content must be reported rather than silently omitted or truncated.
 - File types and upload limits must be communicated by the product; unsupported or unreadable files are reported rather than silently ignored.
