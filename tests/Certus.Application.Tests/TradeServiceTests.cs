@@ -59,6 +59,7 @@ public class TradeServiceTests
         var result = await service.GetTradesAsync(new TradeFilter());
 
         result.Items.Should().HaveCount(1);
+        result.Items[0].Id.Should().Be(trade.Id);
         result.Items[0].Symbol.Should().Be("BTCUSD");
         result.Items[0].Side.Should().Be(TradeSide.Long);
         result.Items[0].Status.Should().Be(TradeStatus.Closed);

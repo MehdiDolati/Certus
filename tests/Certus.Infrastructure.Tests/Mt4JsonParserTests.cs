@@ -146,18 +146,43 @@ public class Mt4JsonParserTests
     }
 
     [Fact]
+    public void ParseTrades_Should_ParseNdjsonAndSkipMalformedLines()
+    {
+        var json = """
+        {"id":"trade-1","strategyId":"EA_01","symbol":"EURUSD","side":"buy","volume":0.1,"openPrice":1.085}
+        {"id":invalid}
+        {"id":"trade-2","strategyId":"EA_02","symbol":"GBPUSD","side":"sell","volume":0.2,"openPrice":1.275}
+        """;
+
+        var result = _sut.ParseTrades(json);
+
+        result.Should().HaveCount(2);
+        result.Select(trade => trade.ExternalId).Should().ContainInOrder("trade-1", "trade-2");
+        result[0].Side.Should().Be(TradeSide.Buy);
+        result[1].Side.Should().Be(TradeSide.Sell);
+        result.Select(trade => trade.Timestamp).Should().OnlyContain(timestamp => timestamp != default);
+    }
+
+    [Fact]
     public void ParseTrade_Should_Parse_Single_Trade()
     {
-        var json = """{"externalId": "123", "strategyExternalId": "EA_01", "symbol": "EURUSD", "side": "Buy", "volume": 0.1, "openPrice": 1.085, "profit": 25, "commission": -1.5, "swap": -0.25, "openTime": "2026-07-05T09:00:00Z"}""";
+        var json = """{"externalId": "123", "strategyExternalId": "EA_01", "symbol": "EURUSD", "side": 0, "volume": 0.1, "openPrice": 1.085, "profit": 25, "commission": -1.5, "swap": -0.25, "openTime": "2026-07-05T09:00:00Z"}""";
 
-        var options = new JsonSerializerOptions
-        {
-            PropertyNameCaseInsensitive = true,
-            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
-        };
-        var result = JsonSerializer.Deserialize<PlatformTrade>(json, options)!;
+        var result = _sut.ParseTrade(json);
 
         result.ExternalId.Should().Be("123");
+        result.StrategyExternalId.Should().Be("EA_01");
+        result.Side.Should().Be(TradeSide.Buy);
+        result.OpenPrice.Should().Be(1.085m);
+    }
+
+    [Fact]
+    public void ParseTrade_Should_Throw_When_JsonContainsNull()
+    {
+        var act = () => _sut.ParseTrade("null");
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*Invalid MT4 trade data format*");
     }
 
     [Fact]

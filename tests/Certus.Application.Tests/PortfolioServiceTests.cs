@@ -258,6 +258,54 @@ public class PortfolioServiceTests
         result[1].Name.Should().Be("Low Sharpe");
     }
 
+    [Theory]
+    [InlineData(PortfolioSortBy.SupposedReturn, "High")]
+    [InlineData(PortfolioSortBy.MaxDrawdown, "Low")]
+    [InlineData(PortfolioSortBy.TradeCount, "High")]
+    [InlineData((PortfolioSortBy)999, "Low")]
+    public async Task GetAllPortfoliosAsync_Should_Sort_ByRemainingFieldsOrPreserveOrder(
+        PortfolioSortBy sortBy,
+        string expectedFirst)
+    {
+        var low = CreatePortfolio("Low", PortfolioStatus.Active);
+        var high = CreatePortfolio("High", PortfolioStatus.Active);
+        _portfolioRepo.Setup(repository => repository.GetAllAsync())
+            .ReturnsAsync([low, high]);
+        _snapshotRepo.Setup(repository => repository.GetByPortfolioIdAsync(
+                low.Id,
+                It.IsAny<DateTime?>(),
+                It.IsAny<DateTime?>()))
+            .ReturnsAsync([
+                CreateSnapshot(low.Id, supposedReturn: 0.02m, drawdown: -0.01m)
+            ]);
+        _snapshotRepo.Setup(repository => repository.GetByPortfolioIdAsync(
+                high.Id,
+                It.IsAny<DateTime?>(),
+                It.IsAny<DateTime?>()))
+            .ReturnsAsync([
+                CreateSnapshot(high.Id, supposedReturn: 0.05m, drawdown: -0.05m)
+            ]);
+        _tradeRepo.Setup(repository => repository.GetByPortfolioIdAsync(low.Id))
+            .ReturnsAsync(new List<Domain.Execution.Aggregates.Trade>());
+        _tradeRepo.Setup(repository => repository.GetByPortfolioIdAsync(high.Id))
+            .ReturnsAsync([
+                CreateClosedTrade(
+                    Guid.NewGuid(),
+                    high.Id,
+                    "BTC",
+                    TradeSide.Long,
+                    100m,
+                    110m,
+                    1m)
+            ]);
+
+        var result = await CreateService().GetAllPortfoliosAsync(new PortfolioFilter(
+            SortBy: sortBy,
+            Ascending: false));
+
+        result[0].Name.Should().Be(expectedFirst);
+    }
+
     [Fact]
     public async Task GetPortfolioDetailAsync_Should_Return_Null_When_Portfolio_Not_Found()
     {

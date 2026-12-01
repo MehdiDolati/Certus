@@ -52,19 +52,7 @@ public class PlatformServiceTests
         _strategyMappingRepoMock = new Mock<IStrategyMappingRepository>();
         _strategyRepoMock = new Mock<IStrategyDefinitionRepository>();
 
-        _sut = new PlatformService(
-            _pluginLoaderMock.Object,
-            _connectionRepoMock.Object,
-            _dataRepoMock.Object,
-            _portfolioRepoMock.Object,
-            _tradeRepoMock.Object,
-            _fileImportServiceMock.Object,
-            _statusStore,
-            _eventDispatcherMock.Object,
-            _scopeFactoryMock.Object,
-            _unitOfWorkMock.Object,
-            _strategyMappingRepoMock.Object,
-            _strategyRepoMock.Object);
+        _sut = CreateService(_statusStore);
     }
 
     [Fact]
@@ -116,6 +104,98 @@ public class PlatformServiceTests
     }
 
     [Fact]
+    public async Task ConnectAsync_Should_Throw_When_Adapter_Rejects_Connection()
+    {
+        var plugin = new Mock<IPlatformPlugin>();
+        var adapter = new Mock<IPlatformAdapter>();
+        plugin.Setup(value => value.CreateAdapter(It.IsAny<PlatformConfig>()))
+            .Returns(adapter.Object);
+        adapter.Setup(value => value.ConnectAsync(It.IsAny<PlatformConfig>()))
+            .ReturnsAsync(new PlatformConnectionResult
+            {
+                Success = false,
+                ErrorMessage = "invalid configuration"
+            });
+        _pluginLoaderMock.Setup(loader => loader.GetPluginForPlatform("metatrader4"))
+            .Returns(plugin.Object);
+
+        var act = () => _sut.ConnectAsync(new ConnectPlatformRequest
+        {
+            PlatformId = "metatrader4"
+        });
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*Failed to connect: invalid configuration*");
+        _connectionRepoMock.Verify(repository => repository.AddAsync(It.IsAny<PlatformConnection>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ConnectAsync_WithFileWatcher_Should_HandleOnlyMatchingConnectionEvents()
+    {
+        var plugin = new Mock<IPlatformPlugin>();
+        var adapter = new Mock<IPlatformAdapter>();
+        plugin.Setup(value => value.PluginName).Returns("MetaTrader 4");
+        plugin.Setup(value => value.CreateAdapter(It.IsAny<PlatformConfig>()))
+            .Returns(adapter.Object);
+        adapter.Setup(value => value.ConnectAsync(It.IsAny<PlatformConfig>()))
+            .ReturnsAsync(new PlatformConnectionResult { Success = true });
+        _pluginLoaderMock.Setup(loader => loader.GetPluginForPlatform("metatrader4"))
+            .Returns(plugin.Object);
+        _connectionRepoMock.Setup(repository => repository.GetByPlatformAndPathAsync(
+                "metatrader4",
+                It.IsAny<string>()))
+            .ReturnsAsync(new List<PlatformConnection>());
+
+        PlatformConnection? createdConnection = null;
+        _connectionRepoMock.Setup(repository => repository.AddAsync(It.IsAny<PlatformConnection>()))
+            .Callback<PlatformConnection>(connection => createdConnection = connection)
+            .Returns(Task.CompletedTask);
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(It.IsAny<Guid>()))
+            .ReturnsAsync((Guid id) => createdConnection?.Id == id ? createdConnection : null);
+
+        using var provider = new ServiceCollection()
+            .AddSingleton<IPlatformService>(_sut)
+            .BuildServiceProvider();
+        _scopeFactoryMock.SetupSequence(factory => factory.CreateScope())
+            .Returns(() => provider.GetRequiredService<IServiceScopeFactory>().CreateScope())
+            .Throws<InvalidOperationException>();
+
+        var filePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "portfolio_status.json");
+        var result = await _sut.ConnectAsync(new ConnectPlatformRequest
+        {
+            PlatformId = "metatrader4",
+            FilePath = filePath,
+            UseFileWatcher = true
+        });
+
+        var unrelatedEvent = new FileImportEventArgs
+        {
+            ConnectionId = Guid.NewGuid(),
+            FilePath = filePath
+        };
+        _fileImportServiceMock.Raise(service => service.FileChanged += null, this, unrelatedEvent);
+        _statusStore.Get(result.Id).LastDataReceivedAt.Should().BeNull();
+
+        var matchingEvent = new FileImportEventArgs
+        {
+            ConnectionId = result.Id,
+            FilePath = filePath
+        };
+        _fileImportServiceMock.Raise(service => service.FileChanged += null, this, matchingEvent);
+        _fileImportServiceMock.Raise(service => service.FileChanged += null, this, matchingEvent);
+
+        _statusStore.Get(result.Id).LastDataReceivedAt.Should().NotBeNull();
+        _fileImportServiceMock.Verify(service => service.StartWatchingDirectory(
+            result.Id,
+            Path.GetDirectoryName(filePath)!,
+            It.Is<string[]>(patterns => patterns.Contains("portfolio_status.json"))), Times.Once);
+        _fileImportServiceMock.Verify(service => service.StartWatchingFile(
+            result.Id,
+            Path.Combine(Path.GetDirectoryName(filePath)!, "trades.json"),
+            "trades"), Times.Once);
+    }
+
+    [Fact]
     public async Task DisconnectAsync_Should_Stop_Watching_And_Update_Status_Store()
     {
         var connection = CreateConnection();
@@ -141,6 +221,37 @@ public class PlatformServiceTests
         var result = await _sut.GetConnectionsAsync();
 
         result.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task GetConnectionsAndDashboard_Should_ContinueWhenStatusStoreThrowsDuringStalenessCheck()
+    {
+        var connection = CreateConnection();
+        var statusStore = new Mock<IConnectionStatusStore>();
+        statusStore.SetupSequence(store => store.Get(connection.Id))
+            .Throws<InvalidOperationException>()
+            .Returns(ConnectionStatus.Disconnected)
+            .Throws<InvalidOperationException>()
+            .Returns(ConnectionStatus.Disconnected)
+            .Throws<InvalidOperationException>()
+            .Returns(ConnectionStatus.Disconnected)
+            .Returns(ConnectionStatus.Disconnected);
+        _connectionRepoMock.Setup(repository => repository.GetAllAsync())
+            .ReturnsAsync([connection]);
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
+            .ReturnsAsync(connection);
+        _tradeRepoMock.Setup(repository => repository.GetCountByStrategyAsync(Guid.Empty))
+            .ReturnsAsync(0);
+        _tradeRepoMock.Setup(repository => repository.GetTotalPnLByStrategyAsync(Guid.Empty))
+            .ReturnsAsync(0m);
+        _portfolioRepoMock.Setup(repository => repository.GetAllAsync())
+            .ReturnsAsync(new List<Portfolio>());
+
+        var service = CreateService(statusStore.Object);
+
+        (await service.GetConnectionsAsync()).Should().ContainSingle();
+        (await service.GetConnectionAsync(connection.Id)).Should().NotBeNull();
+        (await service.GetDashboardAsync()).TotalConnections.Should().Be(1);
     }
 
     [Fact]
@@ -248,6 +359,59 @@ public class PlatformServiceTests
     }
 
     [Fact]
+    public async Task ImportTradesAsync_Should_BackfillMissingStrategyOnExistingTrade()
+    {
+        var connection = CreateConnection();
+        var existingTrade = new ImportedTrade
+        {
+            ExternalId = "12345",
+            StrategyId = Guid.Empty
+        };
+        var strategyId = Guid.NewGuid();
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
+            .ReturnsAsync(connection);
+        _dataRepoMock.Setup(repository => repository.GetTradesByStrategyAsync(connection.Id, "EA-1"))
+            .ReturnsAsync([
+                new PlatformTrade { ExternalId = existingTrade.ExternalId, StrategyExternalId = "EA-1" }
+            ]);
+        _tradeRepoMock.Setup(repository => repository.GetByExternalIdAsync(existingTrade.ExternalId))
+            .ReturnsAsync(existingTrade);
+        _strategyMappingRepoMock.Setup(repository =>
+                repository.GetByConnectionAndExternalIdAsync(connection.Id, "EA-1"))
+            .ReturnsAsync(new StrategyMapping(Guid.NewGuid(), connection.Id, "EA-1", strategyId));
+
+        var result = await _sut.ImportTradesAsync(connection.Id, "EA-1");
+
+        result.TradesSkipped.Should().Be(1);
+        result.TradesImported.Should().Be(0);
+        existingTrade.StrategyId.Should().Be(strategyId);
+        _tradeRepoMock.Verify(repository => repository.Update(existingTrade), Times.Once);
+        _tradeRepoMock.Verify(repository => repository.AddAsync(It.IsAny<ImportedTrade>()), Times.Never);
+        _unitOfWorkMock.Verify(unitOfWork => unitOfWork.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task ImportTradesAsync_Should_ReportErrorAndContinueWhenTradeLookupFails()
+    {
+        var connection = CreateConnection();
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
+            .ReturnsAsync(connection);
+        _dataRepoMock.Setup(repository => repository.GetTradesByStrategyAsync(connection.Id, "EA-1"))
+            .ReturnsAsync([
+                new PlatformTrade { ExternalId = "failed-lookup", StrategyExternalId = "EA-1" }
+            ]);
+        _tradeRepoMock.Setup(repository => repository.GetByExternalIdAsync("failed-lookup"))
+            .ThrowsAsync(new InvalidOperationException("repository unavailable"));
+
+        var result = await _sut.ImportTradesAsync(connection.Id, "EA-1");
+
+        result.TradesImported.Should().Be(0);
+        result.Errors.Should().ContainSingle()
+            .Which.Should().Contain("Trade failed-lookup: repository unavailable");
+        _unitOfWorkMock.Verify(unitOfWork => unitOfWork.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
     public async Task GetDashboardAsync_Should_Return_Correct_Stats()
     {
         var connections = new List<PlatformConnection> { CreateConnection() };
@@ -263,6 +427,52 @@ public class PlatformServiceTests
         result.ActiveConnections.Should().Be(0); // Connection is in Disconnected state
         result.TotalTrades.Should().Be(10);
         result.TotalPnL.Should().Be(500m);
+    }
+
+    [Fact]
+    public async Task GetDashboardAsync_Should_CountConnectedConnectionsAndManagedPortfolios()
+    {
+        var configWithoutFile = new PlatformConfig
+        {
+            PlatformType = PlatformType.MetaTrader4,
+            DataFormat = DataFormat.Json
+        };
+        var connected = PlatformConnection.Create("metatrader4", "MetaTrader 4", configWithoutFile);
+        var disconnected = PlatformConnection.Create(
+            "metatrader4",
+            "MetaTrader 4",
+            new PlatformConfig
+            {
+                PlatformType = PlatformType.MetaTrader4,
+                DataFormat = DataFormat.Json
+            });
+        _statusStore.Set(connected.Id, ConnectionStatus.Disconnected.WithConnected());
+        var managedPortfolio = new Portfolio(
+            Guid.NewGuid(),
+            "Managed",
+            0,
+            0,
+            new Money(1_000m, Currency.USD));
+        managedPortfolio.SetPlatformReference(connected.Id, "external-1");
+        var manualPortfolio = new Portfolio(
+            Guid.NewGuid(),
+            "Manual",
+            0,
+            0,
+            new Money(2_000m, Currency.USD));
+        _connectionRepoMock.Setup(repository => repository.GetAllAsync())
+            .ReturnsAsync([connected, disconnected]);
+        _tradeRepoMock.Setup(repository => repository.GetCountByStrategyAsync(Guid.Empty))
+            .ReturnsAsync(0);
+        _tradeRepoMock.Setup(repository => repository.GetTotalPnLByStrategyAsync(Guid.Empty))
+            .ReturnsAsync(0m);
+        _portfolioRepoMock.Setup(repository => repository.GetAllAsync())
+            .ReturnsAsync([managedPortfolio, manualPortfolio]);
+
+        var result = await _sut.GetDashboardAsync();
+
+        result.ActiveConnections.Should().Be(1);
+        result.TotalPortfolios.Should().Be(1);
     }
 
     [Fact]
@@ -930,6 +1140,229 @@ public class PlatformServiceTests
     }
 
     [Fact]
+    public async Task ImportFromChangeAsync_PortfolioFile_Should_UpdatePortfolioAndSyncOpenPositions()
+    {
+        var connection = CreateConnection();
+        const string filePath = @"C:\MT4\Data\portfolio_status.json";
+        var portfolio = new Portfolio(
+            Guid.NewGuid(),
+            "Existing portfolio",
+            0,
+            0,
+            new Money(1_000m, Currency.USD));
+        portfolio.SetPlatformReference(connection.Id, "portfolio-1");
+        var changedTrade = new ImportedTrade { ExternalId = "101", Profit = 2m };
+        var unchangedTrade = new ImportedTrade { ExternalId = "102", Profit = 3m };
+        var strategyId = Guid.NewGuid();
+        var strategy = new PlatformStrategy
+        {
+            ExternalId = "EA-1",
+            OpenPositions =
+            [
+                new OpenPosition { Ticket = 101, Symbol = "EURUSD", Type = "Buy", Profit = 5m },
+                new OpenPosition { Ticket = 102, Symbol = "GBPUSD", Type = "Sell", Profit = 3m },
+                new OpenPosition { Ticket = 103, Symbol = "USDJPY", Type = "Buy", Profit = 7m }
+            ]
+        };
+        var snapshot = new PlatformPortfolio
+        {
+            ExternalId = "portfolio-1",
+            Name = "Updated portfolio",
+            Balance = 20_000m,
+            Strategies = [strategy]
+        };
+        var plugin = new Mock<IPlatformPlugin>();
+        var parser = new Mock<IPlatformDataParser>();
+
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
+            .ReturnsAsync(connection);
+        _pluginLoaderMock.Setup(loader => loader.GetPlugin(connection.PlatformId))
+            .Returns(plugin.Object);
+        plugin.Setup(value => value.GetParsers()).Returns([parser.Object]);
+        parser.Setup(value => value.ParsePortfolio("portfolio data")).Returns(snapshot);
+        _fileImportServiceMock.Setup(service => service.ReadFileAsync(filePath))
+            .ReturnsAsync("portfolio data");
+        _portfolioRepoMock.Setup(repository => repository.GetAllAsync())
+            .ReturnsAsync([portfolio]);
+        _tradeRepoMock.Setup(repository => repository.GetByExternalIdAsync("101"))
+            .ReturnsAsync(changedTrade);
+        _tradeRepoMock.Setup(repository => repository.GetByExternalIdAsync("102"))
+            .ReturnsAsync(unchangedTrade);
+        _tradeRepoMock.Setup(repository => repository.GetByExternalIdAsync("103"))
+            .ReturnsAsync((ImportedTrade?)null);
+        _tradeRepoMock.Setup(repository => repository.AddAsync(It.IsAny<ImportedTrade>()))
+            .Returns(Task.CompletedTask);
+        _strategyMappingRepoMock.Setup(repository =>
+                repository.GetByConnectionAndExternalIdAsync(connection.Id, "EA-1"))
+            .ReturnsAsync(new StrategyMapping(Guid.NewGuid(), connection.Id, "EA-1", strategyId));
+        _unitOfWorkMock.Setup(unitOfWork => unitOfWork.SaveChangesAsync()).ReturnsAsync(1);
+
+        await _sut.ImportFromChangeAsync(connection.Id, filePath);
+
+        portfolio.AllocatedCapital.Amount.Should().Be(20_000m);
+        portfolio.LastSyncedAt.Should().NotBeNull();
+        changedTrade.Profit.Should().Be(5m);
+        _tradeRepoMock.Verify(repository => repository.Update(changedTrade), Times.Once);
+        _tradeRepoMock.Verify(repository => repository.Update(unchangedTrade), Times.Never);
+        _tradeRepoMock.Verify(repository => repository.AddAsync(
+            It.Is<ImportedTrade>(trade =>
+                trade.ExternalId == "103"
+                && trade.StrategyId == strategyId
+                && trade.ConnectionId == connection.Id)), Times.Once);
+        _unitOfWorkMock.Verify(unitOfWork => unitOfWork.SaveChangesAsync(), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task ImportFromChangeAsync_TradesFile_Should_DeduplicateAndUpdateExistingTrades()
+    {
+        var connection = CreateConnection();
+        const string filePath = @"C:\MT4\Data\trades.json";
+        var openedAt = DateTime.UtcNow.AddHours(-1);
+        var closedAt = openedAt.AddMinutes(5);
+        var openVersion = new PlatformTrade
+        {
+            ExternalId = "new-ticket",
+            StrategyExternalId = "EA-1",
+            Symbol = "EURUSD",
+            OpenTime = openedAt
+        };
+        var closedVersion = openVersion with
+        {
+            ClosePrice = 1.12m,
+            CloseTime = closedAt,
+            Profit = 25m
+        };
+        var existingTrade = new ImportedTrade
+        {
+            ExternalId = "existing-ticket",
+            StrategyId = Guid.Empty,
+            CloseTime = null
+        };
+        var alreadyClosedTrade = new ImportedTrade
+        {
+            ExternalId = "already-closed",
+            StrategyId = Guid.NewGuid(),
+            CloseTime = closedAt
+        };
+        var platformTradeToClose = new PlatformTrade
+        {
+            ExternalId = "existing-ticket",
+            StrategyExternalId = "EA-1",
+            ClosePrice = 1.15m,
+            CloseTime = closedAt,
+            Profit = 30m,
+            Commission = -1m,
+            Swap = 2m
+        };
+        var platformTradeAlreadyClosed = new PlatformTrade
+        {
+            ExternalId = "already-closed",
+            StrategyExternalId = "EA-1",
+            ClosePrice = 1.2m,
+            CloseTime = closedAt.AddMinutes(1)
+        };
+        var plugin = new Mock<IPlatformPlugin>();
+        var parser = new Mock<IPlatformDataParser>();
+        var strategyId = Guid.NewGuid();
+
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
+            .ReturnsAsync(connection);
+        _pluginLoaderMock.Setup(loader => loader.GetPlugin(connection.PlatformId))
+            .Returns(plugin.Object);
+        plugin.Setup(value => value.GetParsers()).Returns([parser.Object]);
+        parser.Setup(value => value.ParseTrades("trade data"))
+            .Returns([openVersion, closedVersion, platformTradeToClose, platformTradeAlreadyClosed]);
+        _fileImportServiceMock.Setup(service => service.ReadFileAsync(filePath))
+            .ReturnsAsync("trade data");
+        _tradeRepoMock.Setup(repository => repository.GetByExternalIdAsync("new-ticket"))
+            .ReturnsAsync((ImportedTrade?)null);
+        _tradeRepoMock.Setup(repository => repository.GetByExternalIdAsync("existing-ticket"))
+            .ReturnsAsync(existingTrade);
+        _tradeRepoMock.Setup(repository => repository.GetByExternalIdAsync("already-closed"))
+            .ReturnsAsync(alreadyClosedTrade);
+        _tradeRepoMock.Setup(repository => repository.AddAsync(It.IsAny<ImportedTrade>()))
+            .Returns(Task.CompletedTask);
+        _strategyMappingRepoMock.Setup(repository =>
+                repository.GetByConnectionAndExternalIdAsync(connection.Id, "EA-1"))
+            .ReturnsAsync(new StrategyMapping(Guid.NewGuid(), connection.Id, "EA-1", strategyId));
+        _unitOfWorkMock.Setup(unitOfWork => unitOfWork.SaveChangesAsync()).ReturnsAsync(1);
+
+        await _sut.ImportFromChangeAsync(connection.Id, filePath);
+
+        _tradeRepoMock.Verify(repository => repository.AddAsync(
+            It.Is<ImportedTrade>(trade =>
+                trade.ExternalId == "new-ticket"
+                && trade.CloseTime == closedAt
+                && trade.ClosePrice == 1.12m)), Times.Once);
+        existingTrade.StrategyId.Should().Be(strategyId);
+        existingTrade.ClosePrice.Should().Be(1.15m);
+        existingTrade.CloseTime.Should().Be(closedAt);
+        existingTrade.Profit.Should().Be(30m);
+        existingTrade.Commission.Should().Be(-1m);
+        existingTrade.Swap.Should().Be(2m);
+        alreadyClosedTrade.ClosePrice.Should().BeNull();
+        _tradeRepoMock.Verify(repository => repository.Update(existingTrade), Times.Exactly(2));
+        _tradeRepoMock.Verify(repository => repository.Update(alreadyClosedTrade), Times.Never);
+        _unitOfWorkMock.Verify(unitOfWork => unitOfWork.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task ImportFromChangeAsync_Should_SkipWhenPluginParserOrContentIsUnavailable()
+    {
+        var connection = CreateConnection();
+        const string filePath = @"C:\MT4\Data\portfolio_status.json";
+        var plugin = new Mock<IPlatformPlugin>();
+        var parser = new Mock<IPlatformDataParser>();
+
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
+            .ReturnsAsync(connection);
+        _pluginLoaderMock.SetupSequence(loader => loader.GetPlugin(connection.PlatformId))
+            .Returns((IPlatformPlugin?)null)
+            .Returns(plugin.Object)
+            .Returns(plugin.Object)
+            .Returns(plugin.Object);
+        plugin.SetupSequence(value => value.GetParsers())
+            .Returns(Array.Empty<IPlatformDataParser>())
+            .Returns([parser.Object])
+            .Returns([parser.Object]);
+        _fileImportServiceMock.SetupSequence(service => service.ReadFileAsync(filePath))
+            .ReturnsAsync((string?)null)
+            .ReturnsAsync(string.Empty);
+
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            await _sut.ImportFromChangeAsync(connection.Id, filePath);
+        }
+
+        _fileImportServiceMock.Verify(service => service.ReadFileAsync(filePath), Times.Exactly(2));
+        parser.Verify(value => value.ParsePortfolio(It.IsAny<string>()), Times.Never);
+        _portfolioRepoMock.Verify(repository => repository.AddAsync(It.IsAny<Portfolio>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ImportFromChangeAsync_Should_ContainParserFailures()
+    {
+        var connection = CreateConnection();
+        const string filePath = @"C:\MT4\Data\portfolio_status.json";
+        var plugin = new Mock<IPlatformPlugin>();
+        var parser = new Mock<IPlatformDataParser>();
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
+            .ReturnsAsync(connection);
+        _pluginLoaderMock.Setup(loader => loader.GetPlugin(connection.PlatformId))
+            .Returns(plugin.Object);
+        plugin.Setup(value => value.GetParsers()).Returns([parser.Object]);
+        _fileImportServiceMock.Setup(service => service.ReadFileAsync(filePath))
+            .ReturnsAsync("invalid portfolio");
+        parser.Setup(value => value.ParsePortfolio("invalid portfolio"))
+            .Throws<FormatException>();
+
+        var act = () => _sut.ImportFromChangeAsync(connection.Id, filePath);
+
+        await act.Should().NotThrowAsync();
+        _portfolioRepoMock.Verify(repository => repository.AddAsync(It.IsAny<Portfolio>()), Times.Never);
+    }
+
+    [Fact]
     public async Task ImportFromChangeAsync_UnknownConnection_Should_ReturnWithoutReadingFile()
     {
         var connectionId = Guid.NewGuid();
@@ -952,4 +1385,19 @@ public class PlatformServiceTests
 
         return PlatformConnection.Create("metatrader4", "MetaTrader 4", config);
     }
+
+    private PlatformService CreateService(IConnectionStatusStore statusStore) =>
+        new(
+            _pluginLoaderMock.Object,
+            _connectionRepoMock.Object,
+            _dataRepoMock.Object,
+            _portfolioRepoMock.Object,
+            _tradeRepoMock.Object,
+            _fileImportServiceMock.Object,
+            statusStore,
+            _eventDispatcherMock.Object,
+            _scopeFactoryMock.Object,
+            _unitOfWorkMock.Object,
+            _strategyMappingRepoMock.Object,
+            _strategyRepoMock.Object);
 }

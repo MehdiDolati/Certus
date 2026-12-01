@@ -355,6 +355,54 @@ public class PortfolioDeploymentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task DeriveMT4Path_Should_AcceptCommonFilesDirectoryWithTrailingSeparator()
+    {
+        var metaQuotesRoot = Path.Combine(_testFolder, "MetaQuotesFilesRoot");
+        var commonFilesDirectory = Path.Combine(metaQuotesRoot, "Common", "Files");
+        Directory.CreateDirectory(commonFilesDirectory);
+        var expertsPath = Path.Combine(metaQuotesRoot, "Terminal", "HashFiles", "MQL4", "Experts");
+        Directory.CreateDirectory(expertsPath);
+        var filePath = commonFilesDirectory + Path.DirectorySeparatorChar;
+        var connection = PlatformConnection.Create(
+            "MetaTrader4",
+            "MT4",
+            new PlatformConfig { PlatformType = PlatformType.MetaTrader4, FilePath = filePath });
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
+            .ReturnsAsync(connection);
+
+        var result = await _sut.DeriveMT4PathAsync(connection.Id);
+
+        result.Success.Should().BeTrue();
+        result.IsCommonPath.Should().BeTrue();
+        result.CommonFilesPath.Should().Be(filePath);
+        result.ExpertsPath.Should().Be(expertsPath);
+    }
+
+    [Fact]
+    public async Task DeriveMT4Path_Should_DeriveCommonFilesFromNotYetCreatedFile()
+    {
+        var metaQuotesRoot = Path.Combine(_testFolder, "MetaQuotesMissingFile");
+        var commonFilesDirectory = Path.Combine(metaQuotesRoot, "Common", "Files");
+        Directory.CreateDirectory(commonFilesDirectory);
+        var expertsPath = Path.Combine(metaQuotesRoot, "Terminal", "HashMissing", "MQL4", "Experts");
+        Directory.CreateDirectory(expertsPath);
+        var filePath = Path.Combine(commonFilesDirectory, "portfolio_status.json");
+        var connection = PlatformConnection.Create(
+            "MetaTrader4",
+            "MT4",
+            new PlatformConfig { PlatformType = PlatformType.MetaTrader4, FilePath = filePath });
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
+            .ReturnsAsync(connection);
+
+        var result = await _sut.DeriveMT4PathAsync(connection.Id);
+
+        result.Success.Should().BeTrue();
+        result.IsCommonPath.Should().BeTrue();
+        result.CommonFilesPath.Should().Be(commonFilesDirectory);
+        result.ExpertsPath.Should().Be(expertsPath);
+    }
+
+    [Fact]
     public async Task DeriveMT4Path_Should_Return_Multiple_Terminals_For_Common_Path()
     {
         var metaQuotesRoot = Path.Combine(_testFolder, "MetaQuotes3");
@@ -652,6 +700,90 @@ public class PortfolioDeploymentServiceTests : IDisposable
         var expectedExpertsPath = Path.Combine(mt4Root, "MQL4", "Experts");
         File.Exists(Path.Combine(expectedExpertsPath, "EA1.ex4")).Should().BeTrue();
         File.Exists(Path.Combine(expectedExpertsPath, "EA2.ex4")).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Deploy_Should_WatchCommonFilesDirectoryForCommonPathConnection()
+    {
+        File.WriteAllText(Path.Combine(_testFolder, "EA1.ex4"), "content");
+        var metaQuotesRoot = Path.Combine(_testTargetFolder, "MetaQuotesCommonDeploy");
+        var commonFilesDirectory = Path.Combine(metaQuotesRoot, "Common", "Files", "Certus");
+        var expertsPath = Path.Combine(metaQuotesRoot, "Terminal", "HashDeploy", "MQL4", "Experts");
+        Directory.CreateDirectory(commonFilesDirectory);
+        Directory.CreateDirectory(expertsPath);
+        var portfolioFile = Path.Combine(commonFilesDirectory, "portfolio_status.json");
+        File.WriteAllText(portfolioFile, "{}");
+        var connection = PlatformConnection.Create(
+            "MetaTrader4",
+            "MT4",
+            new PlatformConfig { PlatformType = PlatformType.MetaTrader4, FilePath = portfolioFile });
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
+            .ReturnsAsync(connection);
+
+        var result = await _sut.DeployAsync(new DeployPortfolioRequest
+        {
+            SourceFolderPath = _testFolder,
+            ConnectionId = connection.Id
+        });
+
+        result.Success.Should().BeTrue();
+        _fileImportServiceMock.Verify(service => service.StartWatchingDirectory(
+            connection.Id,
+            commonFilesDirectory,
+            It.Is<string[]>(patterns =>
+                patterns.Contains("portfolio_status.json") && patterns.Contains("trades.json"))),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task Deploy_Should_RetryFileCopyWhenDestinationIsADirectory()
+    {
+        File.WriteAllText(Path.Combine(_testFolder, "EA1.ex4"), "content");
+        var mt4Root = Path.Combine(_testTargetFolder, "MT4CopyRetry");
+        var expertsPath = Path.Combine(mt4Root, "MQL4", "Experts");
+        Directory.CreateDirectory(Path.Combine(expertsPath, "EA1.ex4"));
+        var connection = PlatformConnection.Create(
+            "MetaTrader4",
+            "MT4",
+            new PlatformConfig { PlatformType = PlatformType.MetaTrader4 });
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
+            .ReturnsAsync(connection);
+
+        var result = await _sut.DeployAsync(new DeployPortfolioRequest
+        {
+            SourceFolderPath = _testFolder,
+            ConnectionId = connection.Id,
+            ManualMT4Path = mt4Root
+        });
+
+        result.Success.Should().BeFalse();
+        result.ErrorMessage.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task Deploy_Should_ReturnFailureWhenPersistenceFails()
+    {
+        File.WriteAllText(Path.Combine(_testFolder, "EA1.ex4"), "content");
+        var mt4Root = Path.Combine(_testTargetFolder, "MT4PersistenceFailure");
+        Directory.CreateDirectory(Path.Combine(mt4Root, "MQL4", "Experts"));
+        var connection = PlatformConnection.Create(
+            "MetaTrader4",
+            "MT4",
+            new PlatformConfig { PlatformType = PlatformType.MetaTrader4 });
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
+            .ReturnsAsync(connection);
+        _deploymentRepoMock.Setup(repository => repository.SaveChangesAsync())
+            .ThrowsAsync(new InvalidOperationException("database unavailable"));
+
+        var result = await _sut.DeployAsync(new DeployPortfolioRequest
+        {
+            SourceFolderPath = _testFolder,
+            ConnectionId = connection.Id,
+            ManualMT4Path = mt4Root
+        });
+
+        result.Success.Should().BeFalse();
+        result.ErrorMessage.Should().Be("database unavailable");
     }
 
     [Fact]
@@ -1072,6 +1204,40 @@ public class PortfolioDeploymentServiceTests : IDisposable
         result.Status.Should().Be(DeploymentStatus.Pending);
     }
 
+    [Fact]
+    public async Task GetDeploymentStatus_Should_IncludeLastDataReceivedWhileMonitoring()
+    {
+        var deployment = PortfolioDeployment.Create(
+            Guid.NewGuid(), Guid.NewGuid(), @"C:\EA", @"C:\MT4", 1);
+        deployment.StartCopying();
+        deployment.MarkDeployed();
+        deployment.StartMonitoring();
+        var portfolio = new Portfolio(
+            deployment.PortfolioId,
+            "Monitoring portfolio",
+            0,
+            0,
+            Money.Zero(Currency.USD));
+        var connection = PlatformConnection.Create(
+            "MetaTrader4",
+            "MT4",
+            new PlatformConfig { PlatformType = PlatformType.MetaTrader4 });
+        var lastDataReceived = DateTime.UtcNow.AddMinutes(-1);
+        _deploymentRepoMock.Setup(repository => repository.GetByIdAsync(deployment.Id))
+            .ReturnsAsync(deployment);
+        _portfolioRepoMock.Setup(repository => repository.GetByIdAsync(deployment.PortfolioId))
+            .ReturnsAsync(portfolio);
+        _connectionRepoMock.Setup(repository => repository.GetByIdAsync(deployment.ConnectionId))
+            .ReturnsAsync(connection);
+        _fileImportServiceMock.Setup(service => service.GetLastModifiedTime(connection.Id))
+            .Returns(lastDataReceived);
+
+        var result = await _sut.GetDeploymentStatusAsync(deployment.Id);
+
+        result!.LastDataReceivedAt.Should().Be(lastDataReceived);
+        _fileImportServiceMock.Verify(service => service.GetLastModifiedTime(connection.Id), Times.Once);
+    }
+
     // =====================================================
     // StopMonitoringAsync
     // =====================================================
@@ -1090,18 +1256,56 @@ public class PortfolioDeploymentServiceTests : IDisposable
     [Fact]
     public async Task StopMonitoring_Should_Stop_Deployment()
     {
+        var connection = PlatformConnection.Create(
+            "MetaTrader4",
+            "MT4",
+            new PlatformConfig { PlatformType = PlatformType.MetaTrader4 });
         var deployment = PortfolioDeployment.Create(
-            Guid.NewGuid(), Guid.NewGuid(), @"C:\EA", @"C:\MT4", 1);
+            Guid.NewGuid(), connection.Id, @"C:\EA", @"C:\MT4", 1);
         deployment.StartCopying();
         deployment.MarkDeployed();
         deployment.StartMonitoring();
+        connection.LinkDeployment(deployment.Id);
 
         _deploymentRepoMock.Setup(r => r.GetByIdAsync(deployment.Id)).ReturnsAsync(deployment);
+        _connectionRepoMock.Setup(r => r.GetByIdAsync(connection.Id)).ReturnsAsync(connection);
 
         await _sut.StopMonitoringAsync(deployment.Id);
 
         deployment.Status.Should().Be(DeploymentStatus.Stopped);
+        connection.PortfolioDeploymentId.Should().BeNull();
+        _fileImportServiceMock.Verify(service => service.StopWatching(connection.Id), Times.Once);
         _deploymentRepoMock.Verify(r => r.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task HasExistingDeployment_Should_ExcludeErrorAndStoppedDeployments()
+    {
+        var pending = PortfolioDeployment.Create(
+            Guid.NewGuid(), Guid.NewGuid(), @"C:\EA1", @"C:\MT4", 1);
+        var errored = PortfolioDeployment.Create(
+            Guid.NewGuid(), Guid.NewGuid(), @"C:\EA2", @"C:\MT4", 1);
+        errored.MarkError("deployment failed");
+        var stopped = PortfolioDeployment.Create(
+            Guid.NewGuid(), Guid.NewGuid(), @"C:\EA3", @"C:\MT4", 1);
+        stopped.StartCopying();
+        stopped.MarkDeployed();
+        stopped.StartMonitoring();
+        stopped.Stop();
+        _deploymentRepoMock.Setup(repository => repository.GetByConnectionIdAsync(pending.ConnectionId))
+            .ReturnsAsync(pending);
+        _deploymentRepoMock.Setup(repository => repository.GetByConnectionIdAsync(errored.ConnectionId))
+            .ReturnsAsync(errored);
+        _deploymentRepoMock.Setup(repository => repository.GetByConnectionIdAsync(stopped.ConnectionId))
+            .ReturnsAsync(stopped);
+        _deploymentRepoMock.Setup(repository => repository.GetByConnectionIdAsync(It.Is<Guid>(id =>
+                id != pending.ConnectionId && id != errored.ConnectionId && id != stopped.ConnectionId)))
+            .ReturnsAsync((PortfolioDeployment?)null);
+
+        (await _sut.HasExistingDeploymentAsync(pending.ConnectionId)).Should().BeTrue();
+        (await _sut.HasExistingDeploymentAsync(errored.ConnectionId)).Should().BeFalse();
+        (await _sut.HasExistingDeploymentAsync(stopped.ConnectionId)).Should().BeFalse();
+        (await _sut.HasExistingDeploymentAsync(Guid.NewGuid())).Should().BeFalse();
     }
 
     // =====================================================
