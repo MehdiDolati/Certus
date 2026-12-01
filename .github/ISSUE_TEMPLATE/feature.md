@@ -1,22 +1,29 @@
----
-name: Feature
-about: New feature request
-title: '[FEATURE] '
-labels: feature
----
+# [Feature] Title
 
-## Description
+## Objective
+What capability are we introducing or improving?
 
+## Value
+Why is this Feature useful to the product or its users?
 
-## Spec
-Link to spec file (create if needed):
+## Scope
+What is included in this Feature?
 
+## Out of Scope
+What is explicitly excluded?
 
 ## Acceptance Criteria
-- [ ] AC-001:
+Define observable and verifiable conditions that must be satisfied for this Feature to be considered complete.
 
-## Tasks
-- [ ] Write/update spec
-- [ ] Write tests
-- [ ] Implement
-- [ ] Update docs
+- [ ] Criterion 1
+- [ ] Criterion 2
+
+## Specification
+- Spec: [Link to Spec-Kit specification]
+- Plan: [Link to implementation plan, if available]
+
+## Dependencies and Constraints
+List relevant dependencies, technical constraints, or prerequisites.
+
+## Notes
+Additional context or relevant decisions.
