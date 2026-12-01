@@ -106,6 +106,28 @@ public class ResearchConversationRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ResearchConversationRepository_TrackedConversation_Should_PersistNewMessage()
+    {
+        var conversation = new ResearchConversation();
+        conversation.BeginExchange("Initial idea");
+        await _repository.AddAsync(conversation);
+        await _repository.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var loaded = await _repository.GetByIdAsync(conversation.Id);
+        loaded.Should().NotBeNull();
+        loaded!.AddResearcherMessage("Follow-up idea");
+        await _repository.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var reloaded = await _repository.GetByIdAsync(conversation.Id);
+
+        reloaded.Should().NotBeNull();
+        reloaded!.Messages.Select(message => message.Content)
+            .Should().ContainInOrder("Initial idea", "Follow-up idea");
+    }
+
+    [Fact]
     public async Task ResearchConversationRepository_RetrievalFailure_Should_ReportPersistenceFailure()
     {
         await _db.Database.ExecuteSqlRawAsync("DROP TABLE ResearchConversations");
@@ -126,6 +148,32 @@ public class ResearchConversationRepositoryTests : IAsyncLifetime
 
         await act.Should().ThrowAsync<ResearchConversationPersistenceException>()
             .Where(exception => exception.InnerException != null);
+    }
+
+    [Fact]
+    public async Task ResearchConversationRepository_ConcurrencyFailure_Should_IdentifyFailedEntry()
+    {
+        var conversation = new ResearchConversation();
+        conversation.BeginExchange("Initial idea");
+        await _repository.AddAsync(conversation);
+        await _repository.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var loaded = await _repository.GetByIdAsync(conversation.Id);
+        loaded.Should().NotBeNull();
+        var message = loaded!.Messages.Single();
+        await _db.Database.ExecuteSqlInterpolatedAsync(
+            $"DELETE FROM ResearchConversationMessages WHERE Id = {message.Id}");
+        _db.Entry(message).Property(item => item.Content).CurrentValue = "Updated idea";
+        _db.Entry(message).Property(item => item.Content).IsModified = true;
+
+        var act = () => _repository.SaveChangesAsync();
+
+        var exception = await act.Should().ThrowAsync<ResearchConversationPersistenceException>();
+        exception.Which.Message.Should().Contain("ResearchConversationMessage");
+        exception.Which.Message.Should().Contain(message.Id.ToString());
+        exception.Which.Message.Should().Contain("state: Modified");
+        exception.Which.InnerException.Should().BeOfType<DbUpdateConcurrencyException>();
     }
 
     public async Task DisposeAsync()

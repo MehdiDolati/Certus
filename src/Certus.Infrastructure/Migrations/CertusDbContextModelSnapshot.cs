@@ -504,7 +504,6 @@ namespace Certus.Infrastructure.Migrations
             modelBuilder.Entity("Certus.Domain.Research.Entities.ResearchConversationMessage", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Content")

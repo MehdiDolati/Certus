@@ -1,4 +1,5 @@
 using Certus.Application.Research.DTOs;
+using Certus.Application.Research.Exceptions;
 using Certus.Application.Research.Ports;
 using Certus.Domain.Research.Aggregates;
 using Certus.Domain.Research.Entities;
@@ -68,7 +69,9 @@ public sealed class ResearchConversationService : IResearchConversationService
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
         var conversation = await GetRequiredConversationAsync(conversationId, cancellationToken);
         conversation.AddResearcherMessage(content);
-        await _conversationRepository.SaveChangesAsync(cancellationToken);
+        await SaveMessageExchangeChangesAsync(
+            "the researcher message before agent processing",
+            cancellationToken);
 
         var sourceQuestion = conversation.SourceQuestionId.HasValue
             ? await _questionRepository.GetByIdAsync(conversation.SourceQuestionId.Value)
@@ -233,7 +236,23 @@ public sealed class ResearchConversationService : IResearchConversationService
                 throw new InvalidOperationException("The agent returned an unsupported result kind.");
         }
 
-        await _conversationRepository.SaveChangesAsync(cancellationToken);
+        await SaveMessageExchangeChangesAsync("the agent response", cancellationToken);
+    }
+
+    private async Task SaveMessageExchangeChangesAsync(
+        string stage,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _conversationRepository.SaveChangesAsync(cancellationToken);
+        }
+        catch (ResearchConversationPersistenceException exception)
+        {
+            throw new ResearchConversationPersistenceException(
+                $"Could not save the research conversation while persisting {stage}. {exception.Message}",
+                exception);
+        }
     }
 
     private Task ApplyDraftsAsync(

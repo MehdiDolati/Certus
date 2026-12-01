@@ -10,6 +10,7 @@ public sealed class ResearchConversationMessageConfiguration : IEntityTypeConfig
     {
         builder.ToTable("ResearchConversationMessages");
         builder.HasKey(message => message.Id);
+        builder.Property(message => message.Id).ValueGeneratedNever();
         builder.Property(message => message.Role).HasConversion<string>().IsRequired();
         builder.Property(message => message.Content).IsRequired();
         builder.Property(message => message.CreatedAt)

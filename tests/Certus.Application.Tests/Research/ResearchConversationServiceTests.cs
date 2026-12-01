@@ -1,5 +1,6 @@
 using Certus.Application.Research;
 using Certus.Application.Research.DTOs;
+using Certus.Application.Research.Exceptions;
 using Certus.Application.Research.Ports;
 using Certus.Domain.Research.Aggregates;
 using Certus.Domain.Research.Entities;
@@ -84,6 +85,82 @@ public class ResearchConversationServiceTests
                 && request.ClarificationProposalId == null),
             cancellationToken), Times.Once);
         conversation.Status.Should().Be(ResearchConversationStatus.InProgress);
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_SendMessagePersistenceFailure_Should_IdentifyResearcherMessageSaveStage()
+    {
+        var conversation = new ResearchConversation();
+        var conversations = new Mock<IResearchConversationRepository>();
+        var artifacts = new Mock<IQuestionObservationArtifactRepository>();
+        var questions = new Mock<IResearchQuestionRepository>();
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        conversations.Setup(repository => repository.GetByIdAsync(
+                conversation.Id,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(conversation);
+        conversations.Setup(repository => repository.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ResearchConversationPersistenceException(
+                "The expected row was not affected.",
+                new InvalidOperationException()));
+        var service = new ResearchConversationService(
+            conversations.Object,
+            artifacts.Object,
+            questions.Object,
+            agent.Object,
+            contextProcessor.Object);
+
+        var act = () => service.SendMessageAsync(conversation.Id, "A research idea");
+
+        var exception = await act.Should().ThrowAsync<ResearchConversationPersistenceException>();
+        exception.Which.Message.Should().Contain("researcher message before agent processing");
+        agent.Verify(port => port.RespondAsync(
+            It.IsAny<QuestionFormulationRequest>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_AgentResponsePersistenceFailure_Should_IdentifyAgentSaveStage()
+    {
+        var conversation = new ResearchConversation();
+        var conversations = new Mock<IResearchConversationRepository>();
+        var artifacts = new Mock<IQuestionObservationArtifactRepository>();
+        var questions = new Mock<IResearchQuestionRepository>();
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        conversations.Setup(repository => repository.GetByIdAsync(
+                conversation.Id,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(conversation);
+        conversations.SetupSequence(repository => repository.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1)
+            .ThrowsAsync(new ResearchConversationPersistenceException(
+                "The expected row was not affected.",
+                new InvalidOperationException()));
+        agent.Setup(port => port.RespondAsync(
+                It.IsAny<QuestionFormulationRequest>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QuestionFormulationResult(
+                QuestionFormulationResultKind.Clarification,
+                "Which session should be compared?",
+                [],
+                null));
+        var service = new ResearchConversationService(
+            conversations.Object,
+            artifacts.Object,
+            questions.Object,
+            agent.Object,
+            contextProcessor.Object);
+
+        var act = () => service.SendMessageAsync(conversation.Id, "A research idea");
+
+        var exception = await act.Should().ThrowAsync<ResearchConversationPersistenceException>();
+        exception.Which.Message.Should().Contain("the agent response");
+        conversation.Messages.Should().ContainSingle(message =>
+            message.Role == ResearchConversationMessageRole.Researcher
+            && message.Content == "A research idea");
+        conversations.Verify(repository => repository.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [Fact]
