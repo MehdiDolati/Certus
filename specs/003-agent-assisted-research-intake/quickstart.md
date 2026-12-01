@@ -28,14 +28,14 @@ dotnet test tests/Certus.ArchitectureTests/ --filter "FullyQualifiedName~Researc
 
 Use a deterministic fake agent in tests. No automated test should call a live provider or depend on external URLs.
 
-Before merge, run the required CI sequence in order with coverage collection. Verify 100% line coverage for Domain, Application, and Infrastructure and 100% coverage of Architecture rules:
+Before merge, run the required CI sequence in order with coverage collection. The root `coverage.runsettings` excludes generated EF migration source files; verify 100% line coverage for handwritten Domain, Application, and Infrastructure source and 100% coverage of Architecture rules:
 
 ```powershell
-dotnet test tests/Certus.Domain.Tests/ --collect:"XPlat Code Coverage"
-dotnet test tests/Certus.Application.Tests/ --collect:"XPlat Code Coverage"
-dotnet test tests/Certus.Infrastructure.Tests/ --collect:"XPlat Code Coverage"
-dotnet test tests/Certus.IntegrationTests/ --collect:"XPlat Code Coverage"
-dotnet test tests/Certus.ArchitectureTests/ --collect:"XPlat Code Coverage"
+dotnet test tests/Certus.Domain.Tests/ --settings coverage.runsettings --collect:"XPlat Code Coverage"
+dotnet test tests/Certus.Application.Tests/ --settings coverage.runsettings --collect:"XPlat Code Coverage"
+dotnet test tests/Certus.Infrastructure.Tests/ --settings coverage.runsettings --collect:"XPlat Code Coverage"
+dotnet test tests/Certus.IntegrationTests/ --settings coverage.runsettings --collect:"XPlat Code Coverage"
+dotnet test tests/Certus.ArchitectureTests/ --settings coverage.runsettings --collect:"XPlat Code Coverage"
 ```
 
 ## Manual End-to-End Check

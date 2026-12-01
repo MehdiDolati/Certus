@@ -76,6 +76,61 @@ public class QuestionObservationArtifactRepositoryTests : IAsyncLifetime
         await act.Should().ThrowAsync<QuestionObservationArtifactPersistenceException>();
     }
 
+    [Fact]
+    public async Task QuestionObservationArtifactRepository_GetByConversationId_Should_OrderAndFilterArtifacts()
+    {
+        var conversation = new ResearchConversation();
+        var unrelatedConversation = new ResearchConversation();
+        await _db.ResearchConversations.AddRangeAsync(conversation, unrelatedConversation);
+        await _db.SaveChangesAsync();
+
+        var older = QuestionObservationArtifact.CreateApproved(
+            "Older artifact",
+            conversation.Id,
+            Guid.NewGuid(),
+            null,
+            "Research backlog",
+            Content(),
+            DateTime.UtcNow.AddMinutes(-1));
+        var newer = QuestionObservationArtifact.CreateApproved(
+            "Newer artifact",
+            conversation.Id,
+            Guid.NewGuid(),
+            null,
+            "Research backlog",
+            Content(),
+            DateTime.UtcNow);
+        await _repository.AddAsync(newer);
+        await _repository.AddAsync(QuestionObservationArtifact.CreateApproved(
+            "Unrelated artifact",
+            unrelatedConversation.Id,
+            Guid.NewGuid(),
+            null,
+            "Research backlog",
+            Content(),
+            DateTime.UtcNow));
+        await _repository.AddAsync(older);
+        await _repository.SaveChangesAsync();
+
+        var result = await _repository.GetByConversationIdAsync(conversation.Id);
+
+        result.Select(artifact => artifact.Id).Should().ContainInOrder(older.Id, newer.Id);
+    }
+
+    [Fact]
+    public async Task QuestionObservationArtifactRepository_RetrievalFailure_Should_ReportPersistenceFailure()
+    {
+        await _db.Database.ExecuteSqlRawAsync("DROP TABLE QuestionObservationArtifacts");
+
+        var getById = () => _repository.GetByIdAsync(Guid.NewGuid());
+        var getByConversationId = () => _repository.GetByConversationIdAsync(Guid.NewGuid());
+
+        await getById.Should().ThrowAsync<QuestionObservationArtifactPersistenceException>()
+            .Where(exception => exception.InnerException != null);
+        await getByConversationId.Should().ThrowAsync<QuestionObservationArtifactPersistenceException>()
+            .Where(exception => exception.InnerException != null);
+    }
+
     private static QuestionObservationArtifact Artifact(Guid conversationId, Guid proposalId) =>
         QuestionObservationArtifact.CreateApproved(
             "Approved artifact",

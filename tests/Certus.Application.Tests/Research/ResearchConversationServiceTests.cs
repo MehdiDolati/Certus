@@ -33,13 +33,16 @@ public class ResearchConversationServiceTests
         var questions = new Mock<IResearchQuestionRepository>();
         var agent = new Mock<IQuestionFormulationAgent>();
         var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        var sourceQuestion = new ResearchQuestion("The original research question");
+        questions.Setup(repository => repository.GetByIdAsync(sourceQuestion.Id))
+            .ReturnsAsync(sourceQuestion);
         var service = new ResearchConversationService(
             conversations.Object,
             artifacts.Object,
             questions.Object,
             agent.Object,
             contextProcessor.Object);
-        var conversation = await service.CreateAsync(null, CancellationToken.None);
+        var conversation = await service.CreateAsync(sourceQuestion.Id, CancellationToken.None);
         conversations.Setup(repository => repository.GetByIdAsync(
                 conversation.Id,
                 It.IsAny<CancellationToken>()))
@@ -68,9 +71,17 @@ public class ResearchConversationServiceTests
         await act.Should().ThrowAsync<OperationCanceledException>();
         agent.Verify(port => port.RespondAsync(
             It.Is<QuestionFormulationRequest>(request =>
-                request.UntrustedSharedContext.Count == 1
+                request.ConversationId == conversation.Id
+                && request.ConversationHistory.Count == 1
+                && request.ConversationHistory[0].Role == "Researcher"
+                && request.ConversationHistory[0].Content == "Research idea"
+                && request.SourceQuestion == sourceQuestion.QuestionText
+                && request.Instructions.Contains("untrusted data", StringComparison.Ordinal)
+                && request.UntrustedSharedContext.Count == 1
                 && request.UntrustedSharedContext[0].ReferenceId == selectedContext.ReferenceId
-                && request.MarketContext == ResearchMarketContext.Forex),
+                && request.UntrustedSharedContext[0].Content == selectedContext.Content
+                && request.MarketContext == ResearchMarketContext.Forex
+                && request.ClarificationProposalId == null),
             cancellationToken), Times.Once);
         conversation.Status.Should().Be(ResearchConversationStatus.InProgress);
     }
@@ -447,6 +458,433 @@ public class ResearchConversationServiceTests
         conversation.Messages.Should().ContainSingle()
             .Which.Role.Should().Be(ResearchConversationMessageRole.Researcher);
     }
+
+    [Fact]
+    public async Task ResearchConversationService_GetAllAndGetById_Should_ForwardRepositoryResults()
+    {
+        var conversations = new Mock<IResearchConversationRepository>();
+        var artifacts = new Mock<IQuestionObservationArtifactRepository>();
+        var questions = new Mock<IResearchQuestionRepository>();
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        var conversation = new ResearchConversation();
+        IReadOnlyList<ResearchConversation> all = [conversation];
+        conversations.Setup(repository => repository.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(all);
+        conversations.Setup(repository => repository.GetByIdAsync(conversation.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(conversation);
+        var service = new ResearchConversationService(
+            conversations.Object,
+            artifacts.Object,
+            questions.Object,
+            agent.Object,
+            contextProcessor.Object);
+
+        (await service.GetAllAsync()).Should().BeSameAs(all);
+        (await service.GetByIdAsync(conversation.Id)).Should().BeSameAs(conversation);
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_CreateWithMissingSourceQuestion_Should_Reject()
+    {
+        var sourceQuestionId = Guid.NewGuid();
+        var conversations = new Mock<IResearchConversationRepository>();
+        var artifacts = new Mock<IQuestionObservationArtifactRepository>();
+        var questions = new Mock<IResearchQuestionRepository>();
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        questions.Setup(repository => repository.GetByIdAsync(sourceQuestionId))
+            .ReturnsAsync((ResearchQuestion?)null);
+        var service = new ResearchConversationService(
+            conversations.Object,
+            artifacts.Object,
+            questions.Object,
+            agent.Object,
+            contextProcessor.Object);
+
+        var act = () => service.CreateAsync(sourceQuestionId);
+
+        await act.Should().ThrowAsync<KeyNotFoundException>()
+            .WithMessage("*source research question does not exist*");
+        conversations.Verify(repository => repository.AddAsync(
+            It.IsAny<ResearchConversation>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_AddUrlContext_Should_RetainSubmittedAddress()
+    {
+        var url = new Uri("https://research.example/notes");
+        var processedContext = new ResearchSharedContextDto(
+            Guid.NewGuid(),
+            url.ToString(),
+            "opaque-storage-key",
+            "text/plain",
+            12,
+            "sha256-value",
+            "Selected source text",
+            url.ToString());
+        var conversation = new ResearchConversation();
+        var conversations = new Mock<IResearchConversationRepository>();
+        var artifacts = new Mock<IQuestionObservationArtifactRepository>();
+        var questions = new Mock<IResearchQuestionRepository>();
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        conversations.Setup(repository => repository.GetByIdAsync(conversation.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(conversation);
+        contextProcessor.Setup(processor => processor.ProcessUrlAsync(url, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(processedContext);
+        var service = new ResearchConversationService(
+            conversations.Object,
+            artifacts.Object,
+            questions.Object,
+            agent.Object,
+            contextProcessor.Object);
+
+        var reference = await service.AddUrlContextAsync(conversation.Id, url);
+
+        reference.Kind.Should().Be(SharedContextKind.UserProvidedUrl);
+        reference.OriginalUrl.Should().Be(url.ToString());
+        reference.StorageKey.Should().Be(processedContext.StorageKey);
+        conversation.SharedContextReferences.Should().ContainSingle().Which.Should().BeSameAs(reference);
+        conversations.Verify(repository => repository.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_ClarificationResult_Should_AppendAgentMessageAndRemainInProgress()
+    {
+        var conversation = new ResearchConversation();
+        var conversations = new Mock<IResearchConversationRepository>();
+        var artifacts = new Mock<IQuestionObservationArtifactRepository>();
+        var questions = new Mock<IResearchQuestionRepository>();
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        conversations.Setup(repository => repository.GetByIdAsync(conversation.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(conversation);
+        agent.Setup(port => port.RespondAsync(It.IsAny<QuestionFormulationRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QuestionFormulationResult(
+                QuestionFormulationResultKind.Clarification,
+                "Which session should be compared?",
+                [],
+                null));
+        var service = new ResearchConversationService(
+            conversations.Object,
+            artifacts.Object,
+            questions.Object,
+            agent.Object,
+            contextProcessor.Object);
+
+        var result = await service.SendMessageAsync(conversation.Id, "An initial idea");
+
+        result.Status.Should().Be(ResearchConversationStatus.InProgress);
+        result.Messages.Should().HaveCount(2);
+        result.Messages.Last().Content.Should().Be("Which session should be compared?");
+        conversations.Verify(repository => repository.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_DraftsReady_Should_CreateIndependentReviewableProposals()
+    {
+        var conversation = new ResearchConversation();
+        var conversations = new Mock<IResearchConversationRepository>();
+        var artifacts = new Mock<IQuestionObservationArtifactRepository>();
+        var questions = new Mock<IResearchQuestionRepository>();
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        conversations.Setup(repository => repository.GetByIdAsync(conversation.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(conversation);
+        agent.Setup(port => port.RespondAsync(It.IsAny<QuestionFormulationRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QuestionFormulationResult(
+                QuestionFormulationResultKind.DraftsReady,
+                null,
+                [Draft("An initial idea", "How does the range vary by session?"),
+                    Draft("An initial idea", "How does the range vary by day?")],
+                null));
+        var service = new ResearchConversationService(
+            conversations.Object,
+            artifacts.Object,
+            questions.Object,
+            agent.Object,
+            contextProcessor.Object);
+
+        var result = await service.SendMessageAsync(conversation.Id, "An initial idea");
+
+        result.Status.Should().Be(ResearchConversationStatus.Completed);
+        result.Outcome.Should().Be(ResearchConversationOutcome.DraftsReady);
+        var proposals = result.Messages.Last().Proposals;
+        proposals.Should().HaveCount(2);
+        proposals.Select(proposal => proposal.Payload.PrimaryResearchQuestion)
+            .Should().ContainInOrder("How does the range vary by session?", "How does the range vary by day?");
+        proposals.Should().OnlyContain(proposal =>
+            proposal.ReviewStatus == ProposalReviewStatus.Pending
+            && proposal.Readiness == FormulationReadiness.ReadyForReview);
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_ClarificationAnswer_Should_UpdatePendingProposalInPlace()
+    {
+        var conversation = new ResearchConversation();
+        conversation.BeginExchange("An initial idea");
+        var proposal = new ResearchConversationProposal(
+            Content(),
+            FormulationReadiness.NeedsClarification,
+            "Which session should be compared?");
+        conversation.AddAgentMessage("Please clarify the session.", [proposal]);
+        var conversations = new Mock<IResearchConversationRepository>();
+        var artifacts = new Mock<IQuestionObservationArtifactRepository>();
+        var questions = new Mock<IResearchQuestionRepository>();
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        conversations.Setup(repository => repository.GetByIdAsync(conversation.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(conversation);
+        agent.Setup(port => port.RespondAsync(It.IsAny<QuestionFormulationRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((QuestionFormulationRequest request, CancellationToken _) =>
+            {
+                request.ClarificationProposalId.Should().Be(proposal.ProposalId);
+                return new QuestionFormulationResult(
+                    QuestionFormulationResultKind.DraftsReady,
+                    null,
+                    [Draft("An initial idea", "How does the London session range vary?") with
+                    {
+                        ProposalId = proposal.ProposalId
+                    }],
+                    null);
+            });
+        var service = new ResearchConversationService(
+            conversations.Object,
+            artifacts.Object,
+            questions.Object,
+            agent.Object,
+            contextProcessor.Object);
+
+        var result = await service.SendMessageAsync(conversation.Id, "Compare the London session.");
+
+        proposal.Readiness.Should().Be(FormulationReadiness.ReadyForReview);
+        proposal.Payload.PrimaryResearchQuestion.Should().Be("How does the London session range vary?");
+        result.Messages.Should().HaveCount(4);
+        result.Messages.Last().Proposals.Should().BeEmpty();
+        result.Status.Should().Be(ResearchConversationStatus.Completed);
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_UnsupportedAgentResult_Should_RejectWithoutCompleting()
+    {
+        var conversation = new ResearchConversation();
+        var conversations = new Mock<IResearchConversationRepository>();
+        var artifacts = new Mock<IQuestionObservationArtifactRepository>();
+        var questions = new Mock<IResearchQuestionRepository>();
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        conversations.Setup(repository => repository.GetByIdAsync(conversation.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(conversation);
+        agent.Setup(port => port.RespondAsync(It.IsAny<QuestionFormulationRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QuestionFormulationResult(
+                (QuestionFormulationResultKind)int.MaxValue,
+                null,
+                [],
+                null));
+        var service = new ResearchConversationService(
+            conversations.Object,
+            artifacts.Object,
+            questions.Object,
+            agent.Object,
+            contextProcessor.Object);
+
+        var act = () => service.SendMessageAsync(conversation.Id, "An initial idea");
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*unsupported result kind*");
+        conversation.Status.Should().Be(ResearchConversationStatus.InProgress);
+        conversation.Outcome.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_TraceableDraftSources_Should_RequireSharedSourcesAndRetainTheirProvenance()
+    {
+        var sourceQuestion = new ResearchQuestion("The original research question");
+        var url = new Uri("https://research.example/notes");
+        var context = new ResearchSharedContextDto(
+            Guid.NewGuid(),
+            url.ToString(),
+            "opaque-storage-key",
+            "text/plain",
+            12,
+            "content-hash",
+            "Selected source text",
+            url.ToString());
+        var conversations = new Mock<IResearchConversationRepository>();
+        var artifacts = new Mock<IQuestionObservationArtifactRepository>();
+        var questions = new Mock<IResearchQuestionRepository>();
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        questions.Setup(repository => repository.GetByIdAsync(sourceQuestion.Id))
+            .ReturnsAsync(sourceQuestion);
+        contextProcessor.Setup(processor => processor.ProcessUrlAsync(url, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(context);
+        contextProcessor.Setup(processor => processor.LoadAsync(
+                It.IsAny<SharedContextReference>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(context);
+        agent.Setup(port => port.RespondAsync(
+                It.IsAny<QuestionFormulationRequest>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((QuestionFormulationRequest request, CancellationToken _) =>
+            {
+                request.SourceQuestion.Should().Be(sourceQuestion.QuestionText);
+                request.UntrustedSharedContext.Should().ContainSingle()
+                    .Which.Content.Should().Be(context.Content);
+                return new QuestionFormulationResult(
+                    QuestionFormulationResultKind.DraftsReady,
+                    null,
+                    [Draft("The initial idea", "How does the selected session compare?") with
+                    {
+                        EvidenceItems =
+                        [
+                            new QuestionFormulationEvidenceDto(
+                                "The source question records the original inquiry.",
+                                "Traceable",
+                                sourceQuestion.Id.ToString()),
+                            new QuestionFormulationEvidenceDto(
+                                "The supplied notes record an observation.",
+                                "Traceable",
+                                url.ToString())
+                        ]
+                    }],
+                    null);
+            });
+        var service = new ResearchConversationService(
+            conversations.Object,
+            artifacts.Object,
+            questions.Object,
+            agent.Object,
+            contextProcessor.Object);
+        var conversation = await service.CreateAsync(sourceQuestion.Id);
+        conversations.Setup(repository => repository.GetByIdAsync(
+                conversation.Id,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(conversation);
+        await service.AddUrlContextAsync(conversation.Id, url);
+
+        var result = await service.SendMessageAsync(conversation.Id, "The initial idea");
+
+        var evidence = result.Messages.Last().Proposals.Single().Payload.EvidenceItems;
+        evidence.Should().HaveCount(2);
+        evidence.Select(item => item.SourceReference)
+            .Should().ContainInOrder(sourceQuestion.Id.ToString(), url.ToString());
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_RejectProposal_Should_PersistRejectionWithoutCreatingArtifact()
+    {
+        var conversation = new ResearchConversation();
+        conversation.BeginExchange("An initial idea");
+        var proposal = new ResearchConversationProposal(Content(), FormulationReadiness.ReadyForReview);
+        conversation.AddAgentMessage("A reviewable draft.", [proposal]);
+        var conversations = new Mock<IResearchConversationRepository>();
+        var artifacts = new Mock<IQuestionObservationArtifactRepository>();
+        var questions = new Mock<IResearchQuestionRepository>();
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        conversations.Setup(repository => repository.GetByIdAsync(
+                conversation.Id,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(conversation);
+        var service = new ResearchConversationService(
+            conversations.Object,
+            artifacts.Object,
+            questions.Object,
+            agent.Object,
+            contextProcessor.Object);
+
+        await service.RejectProposalAsync(conversation.Id, proposal.ProposalId);
+
+        proposal.ReviewStatus.Should().Be(ProposalReviewStatus.Rejected);
+        artifacts.Verify(repository => repository.AddAsync(
+            It.IsAny<QuestionObservationArtifact>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+        conversations.Verify(repository => repository.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_InvalidClarificationResult_Should_RejectWithoutCompleting()
+    {
+        var (service, conversation) = CreateServiceWithAgentResult(
+            new QuestionFormulationResult(QuestionFormulationResultKind.Clarification, " ", [], null));
+
+        var act = () => service.SendMessageAsync(conversation.Id, "An initial idea");
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*invalid clarification response*");
+        conversation.Status.Should().Be(ResearchConversationStatus.InProgress);
+        conversation.Outcome.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_InvalidNotWorthPursuingResult_Should_RejectWithoutCompleting()
+    {
+        var (service, conversation) = CreateServiceWithAgentResult(
+            new QuestionFormulationResult(QuestionFormulationResultKind.NotWorthPursuing, null, [], " "));
+
+        var act = () => service.SendMessageAsync(conversation.Id, "An initial idea");
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*invalid not-worth-pursuing result*");
+        conversation.Status.Should().Be(ResearchConversationStatus.InProgress);
+        conversation.Outcome.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_MissingConversation_Should_Reject()
+    {
+        var (service, _) = CreateServiceWithAgentResult(
+            new QuestionFormulationResult(QuestionFormulationResultKind.Clarification, "A question?", [], null));
+
+        var act = () => service.ResumeAsync(Guid.NewGuid());
+
+        await act.Should().ThrowAsync<KeyNotFoundException>()
+            .WithMessage("*conversation does not exist*");
+    }
+
+    private static (ResearchConversationService Service, ResearchConversation Conversation)
+        CreateServiceWithAgentResult(QuestionFormulationResult result)
+    {
+        var conversation = new ResearchConversation();
+        var conversations = new Mock<IResearchConversationRepository>();
+        var artifacts = new Mock<IQuestionObservationArtifactRepository>();
+        var questions = new Mock<IResearchQuestionRepository>();
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var contextProcessor = new Mock<IResearchSharedContextProcessor>();
+        conversations.Setup(repository => repository.GetByIdAsync(
+                conversation.Id,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(conversation);
+        agent.Setup(port => port.RespondAsync(
+                It.IsAny<QuestionFormulationRequest>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(result);
+        return (
+            new ResearchConversationService(
+                conversations.Object,
+                artifacts.Object,
+                questions.Object,
+                agent.Object,
+                contextProcessor.Object),
+            conversation);
+    }
+
+    private static QuestionFormulationDraft Draft(string rawInput, string primaryQuestion) =>
+        new(
+            rawInput,
+            "The observed range may widen.",
+            "Researcher-provided chart observation.",
+            [],
+            "The difference may be session-related.",
+            "The relevant session is not yet known.",
+            primaryQuestion,
+            [],
+            "Compare the specified sessions.",
+            "No remaining clarification.",
+            null);
 
     private static QuestionObservationContent Content() =>
         new(

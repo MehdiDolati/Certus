@@ -71,6 +71,73 @@ public class QuestionObservationArtifactTests
         act.Should().Throw<ArgumentException>();
     }
 
+    [Fact]
+    public void QuestionObservationArtifact_MissingSourceIdentityOrNonUtcApprovalTime_Should_RejectApproval()
+    {
+        var conversationId = Guid.NewGuid();
+        var proposalId = Guid.NewGuid();
+        var content = Content();
+        var missingConversation = () => QuestionObservationArtifact.CreateApproved(
+            "Volatility observation",
+            Guid.Empty,
+            proposalId,
+            null,
+            "Research backlog",
+            content,
+            DateTime.UtcNow);
+        var missingProposal = () => QuestionObservationArtifact.CreateApproved(
+            "Volatility observation",
+            conversationId,
+            Guid.Empty,
+            null,
+            "Research backlog",
+            content,
+            DateTime.UtcNow);
+        var nonUtcApproval = () => QuestionObservationArtifact.CreateApproved(
+            "Volatility observation",
+            conversationId,
+            proposalId,
+            null,
+            "Research backlog",
+            content,
+            DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Local));
+
+        missingConversation.Should().Throw<ArgumentException>()
+            .WithParameterName("sourceConversationId");
+        missingProposal.Should().Throw<ArgumentException>()
+            .WithParameterName("proposalId");
+        nonUtcApproval.Should().Throw<ArgumentException>()
+            .WithParameterName("approvedAt");
+    }
+
+    [Fact]
+    public void QuestionObservationArtifact_InvalidEvidenceAndRelatedQuestions_Should_RejectApproval()
+    {
+        var invalidProvenance = WithEvidence(
+            Content(),
+            new Certus.Domain.Research.ValueObjects.QuestionObservationEvidence(
+                "A claim",
+                (EvidenceProvenance)int.MaxValue,
+                null));
+        var traceableEvidenceWithoutSource = WithEvidence(
+            Content(),
+            new Certus.Domain.Research.ValueObjects.QuestionObservationEvidence(
+                "A claim",
+                EvidenceProvenance.Traceable,
+                null));
+        var blankRelatedQuestion = WithRelatedQuestion(Content(), " ");
+
+        var invalidProvenanceApproval = () => Approve(invalidProvenance);
+        var missingEvidenceSourceApproval = () => Approve(traceableEvidenceWithoutSource);
+        var blankRelatedQuestionApproval = () => Approve(blankRelatedQuestion);
+
+        invalidProvenanceApproval.Should().Throw<ArgumentOutOfRangeException>();
+        missingEvidenceSourceApproval.Should().Throw<ArgumentException>()
+            .WithParameterName("sourceReference");
+        blankRelatedQuestionApproval.Should().Throw<ArgumentException>()
+            .WithParameterName("questionText");
+    }
+
     private static QuestionObservationContent Content() =>
         new(
             "  Does the range widen?\n  ",
@@ -88,4 +155,44 @@ public class QuestionObservationArtifactTests
             ["Does this differ by session?"],
             "Compare the specified sessions.",
             "Which sessions should be compared?");
+
+    private static QuestionObservationArtifact Approve(QuestionObservationContent content) =>
+        QuestionObservationArtifact.CreateApproved(
+            "Volatility observation",
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            null,
+            "Research backlog",
+            content,
+            DateTime.UtcNow);
+
+    private static QuestionObservationContent WithEvidence(
+        QuestionObservationContent content,
+        Certus.Domain.Research.ValueObjects.QuestionObservationEvidence evidence) =>
+        new(
+            content.RawInput,
+            content.CoreObservationQuestion,
+            content.Context,
+            [evidence],
+            content.AssumptionsInterpretations,
+            content.Unknowns,
+            content.PrimaryResearchQuestion,
+            content.RelatedQuestions,
+            content.Scope,
+            content.OpenClarifications);
+
+    private static QuestionObservationContent WithRelatedQuestion(
+        QuestionObservationContent content,
+        string question) =>
+        new(
+            content.RawInput,
+            content.CoreObservationQuestion,
+            content.Context,
+            content.EvidenceItems,
+            content.AssumptionsInterpretations,
+            content.Unknowns,
+            content.PrimaryResearchQuestion,
+            [question],
+            content.Scope,
+            content.OpenClarifications);
 }

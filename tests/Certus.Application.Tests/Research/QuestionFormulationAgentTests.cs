@@ -84,6 +84,117 @@ public class QuestionFormulationAgentTests
         act.Should().Throw<InvalidOperationException>();
     }
 
+    [Fact]
+    public void QuestionFormulationAgent_TraceableEvidenceFromSelectedSource_Should_PassAndPreserveProvenance()
+    {
+        const string source = "notes.md";
+        var draft = Draft("A raw idea") with
+        {
+            EvidenceItems =
+            [
+                new QuestionFormulationEvidenceDto(
+                    "The researcher reported this observation.",
+                    "Traceable",
+                    source)
+            ]
+        };
+
+        var result = new QuestionFormulationQualityGate()
+            .Validate("A raw idea", draft, new HashSet<string>(StringComparer.Ordinal) { source });
+
+        result.Content.EvidenceItems.Should().ContainSingle()
+            .Which.Should().Be(new Certus.Domain.Research.ValueObjects.QuestionObservationEvidence(
+                "The researcher reported this observation.",
+                EvidenceProvenance.Traceable,
+                source));
+    }
+
+    [Fact]
+    public void QuestionFormulationAgent_TraceableEvidenceFromUnselectedSource_Should_Reject()
+    {
+        var draft = Draft("A raw idea") with
+        {
+            EvidenceItems =
+            [
+                new QuestionFormulationEvidenceDto(
+                    "An independently researched claim.",
+                    "Traceable",
+                    "unselected-source")
+            ]
+        };
+
+        var act = () => new QuestionFormulationQualityGate()
+            .Validate("A raw idea", draft, new HashSet<string>(StringComparer.Ordinal) { "notes.md" });
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*researcher-shared source*");
+    }
+
+    [Fact]
+    public void QuestionFormulationAgent_MalformedEvidenceAndRelatedQuestions_Should_Reject()
+    {
+        var gate = new QuestionFormulationQualityGate();
+        var missingEvidence = Draft("A raw idea") with { EvidenceItems = null! };
+        var missingRelatedQuestions = Draft("A raw idea") with { RelatedQuestions = null! };
+        var nullEvidenceItem = Draft("A raw idea") with { EvidenceItems = [null!] };
+        var blankEvidenceClaim = Draft("A raw idea") with
+        {
+            EvidenceItems = [new QuestionFormulationEvidenceDto(" ", "UserReported", null)]
+        };
+        var invalidProvenance = Draft("A raw idea") with
+        {
+            EvidenceItems = [new QuestionFormulationEvidenceDto("A claim", "Unverified", null)]
+        };
+        var sourceOnUserReportedEvidence = Draft("A raw idea") with
+        {
+            EvidenceItems = [new QuestionFormulationEvidenceDto("A claim", "UserReported", "notes.md")]
+        };
+        var blankRelatedQuestion = Draft("A raw idea") with { RelatedQuestions = [" "] };
+
+        Action[] invalidDrafts =
+        [
+            () => gate.Validate("A raw idea", missingEvidence),
+            () => gate.Validate("A raw idea", missingRelatedQuestions),
+            () => gate.Validate("A raw idea", nullEvidenceItem),
+            () => gate.Validate("A raw idea", blankEvidenceClaim),
+            () => gate.Validate("A raw idea", invalidProvenance),
+            () => gate.Validate("A raw idea", sourceOnUserReportedEvidence),
+            () => gate.Validate("A raw idea", blankRelatedQuestion)
+        ];
+
+        foreach (var invalidDraft in invalidDrafts)
+        {
+            invalidDraft.Should().Throw<InvalidOperationException>();
+        }
+    }
+
+    [Fact]
+    public void QuestionFormulationAgent_ClarificationWithoutMaterialFacts_Should_Reject()
+    {
+        var draft = Draft("A raw idea") with
+        {
+            Unknowns = "No material unknowns remain.",
+            BlockingClarification = "Which session should be compared?"
+        };
+
+        var act = () => new QuestionFormulationQualityGate().Validate("A raw idea", draft);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*unresolved facts*");
+    }
+
+    [Fact]
+    public void QuestionFormulationAgent_NullArguments_Should_Reject()
+    {
+        var gate = new QuestionFormulationQualityGate();
+
+        var nullInput = () => gate.Validate(null!, Draft("A raw idea"));
+        var nullDraft = () => gate.Validate("A raw idea", null!);
+
+        nullInput.Should().Throw<ArgumentNullException>();
+        nullDraft.Should().Throw<ArgumentNullException>();
+    }
+
     private static QuestionFormulationDraft Draft(string rawInput) =>
         new(
             rawInput,

@@ -226,6 +226,7 @@ public sealed class ResearchUrlTransport : IResearchUrlTransport
         var handler = new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
+            UseProxy = false,
             ConnectCallback = async (context, token) =>
             {
                 var socket = new Socket(vettedAddress.AddressFamily, SocketType.Stream, ProtocolType.Tcp);

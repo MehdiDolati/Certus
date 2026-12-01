@@ -86,6 +86,37 @@ public class ResearchConversationRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ResearchConversationRepository_GetAll_Should_OrderMostRecentlyUpdatedFirst()
+    {
+        var older = new ResearchConversation();
+        older.BeginExchange("Older conversation");
+        await _repository.AddAsync(older);
+        await _repository.SaveChangesAsync();
+
+        await Task.Delay(20);
+        var newer = new ResearchConversation();
+        newer.BeginExchange("Newer conversation");
+        await _repository.AddAsync(newer);
+        await _repository.SaveChangesAsync();
+
+        var result = await _repository.GetAllAsync();
+
+        result.Select(conversation => conversation.Id)
+            .Should().ContainInOrder(newer.Id, older.Id);
+    }
+
+    [Fact]
+    public async Task ResearchConversationRepository_RetrievalFailure_Should_ReportPersistenceFailure()
+    {
+        await _db.Database.ExecuteSqlRawAsync("DROP TABLE ResearchConversations");
+
+        var act = () => _repository.GetAllAsync();
+
+        await act.Should().ThrowAsync<ResearchConversationPersistenceException>()
+            .Where(exception => exception.InnerException != null);
+    }
+
+    [Fact]
     public async Task ResearchConversationRepository_SaveFailure_Should_ReportPersistenceFailure()
     {
         await _db.Database.ExecuteSqlRawAsync("DROP TABLE ResearchConversations");
