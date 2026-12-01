@@ -182,3 +182,7 @@ Certus integrates the [financial-data-cleaner](https://github.com/MehdiDolati/fi
 - **Parity**: the validator's parity test suite proves the web results match the CLI byte-for-byte on the substantive surfaces, so dashboard users see exactly what CLI users see.
 
 The validator boundary never publishes partial results: every run is Pending, Running, CompletedClean/CompletedWithFindings, or Failed with an actionable diagnostic.
+
+## Run from Visual Studio
+
+Install Docker Desktop once and open the solution. Press **F5** on the Dashboard's `https` or `http` launch profile: in Development, Certus starts Docker Desktop if needed, starts only the SQL Server service from `docker-compose.yml`, and waits for its health check before applying migrations and launching the dashboard. The SQL Server container remains running after the dashboard exits. If Docker Desktop is not installed or cannot start, startup reports an actionable error; install/start Docker Desktop and press F5 again.

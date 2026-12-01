@@ -11,6 +11,11 @@ using Validator.Infrastructure.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (builder.Environment.IsDevelopment())
+{
+    await Certus.Dashboard.DevelopmentSqlServerBootstrapper.EnsureStartedAsync(builder.Environment.ContentRootPath);
+}
+
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 
 // Data-validation integration (spec 006): the transport-neutral validator
