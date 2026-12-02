@@ -1,4 +1,3 @@
-
 ---
 name: Feature
 about: Define an independent, recognizable product capability
