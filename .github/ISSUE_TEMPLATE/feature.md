@@ -1,4 +1,11 @@
-# [Feature] Title
+
+---
+name: Feature
+about: Define an independent, recognizable product capability
+title: "[Feature] "
+labels: ""
+assignees: ""
+---
 
 ## Objective
 What capability are we introducing or improving?
