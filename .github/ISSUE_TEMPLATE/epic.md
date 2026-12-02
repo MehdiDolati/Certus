@@ -3,8 +3,6 @@
 name: Epic
 about: Define a high-level product objective and group related Features
 title: "[Epic] "
-labels: ""
-assignees: ""
 ---
 
 ## Objective
