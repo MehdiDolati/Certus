@@ -1,4 +1,11 @@
-# [Epic] Title
+
+---
+name: Epic
+about: Define a high-level product objective and group related Features
+title: "[Epic] "
+labels: ""
+assignees: ""
+---
 
 ## Objective
 What product capability or problem area does this Epic address?
