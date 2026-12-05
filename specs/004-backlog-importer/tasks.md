@@ -142,14 +142,16 @@
 - [ ] T051 [P] [US3] Write rerun, duplicate-marker, mapped-marker-mismatch, and deleted-mapped-Issue tests in `tests/Certus.BacklogImporter.Tests/Discovery/IdempotencyTests.cs`.
 - [ ] T052 [P] [US3] Write independent Issue Type/Priority metadata recovery tests in `tests/Certus.BacklogImporter.Tests/Import/OperationRecoveryTests.cs`.
 - [ ] T053 [P] [US3] Write YAML Issue-number persistence tests for comments, ordering, line endings, quotes, aliases, duplicate keys, and atomic sibling replacement in `tests/Certus.BacklogImporter.Tests/Import/YamlPersistenceTests.cs`.
+- [ ] T054 [P] [US3] Write immediate Issue-number persistence tests in `tests/Certus.BacklogImporter.Tests/Import/YamlPersistenceTests.cs` verifying that a successful GitHub Issue creation persists the number immediately and that failed Issue creation persists no number.
+- [ ] T055 [P] [US3] Write rerun content-preservation tests in `tests/Certus.BacklogImporter.Tests/Discovery/ConflictTests.cs` verifying that existing Issue titles, descriptions, manually edited body content outside the metadata block, and completed operations remain unchanged during reruns.
 
 ### Implementation for User Story 3
 
-- [ ] T054 [US3] Implement atomic source-preserving `github.issue_number` replacement in `tools/Certus.BacklogImporter/YAML/BacklogWriter.cs`, citing `data-model.md: BacklogItem.GitHub.IssueNumber` and rejecting unsupported scalar representations.
-- [ ] T055 [US3] Implement immediate Issue-number persistence after confirmed creation in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
-- [ ] T056 [US3] Implement metadata block parsing and per-operation updates for `issue_created`, `issue_type`, `native_priority`, `project_membership`, `project_status`, and `parent_relationship` in `tools/Certus.BacklogImporter/Discovery/ImporterMetadata.cs`.
-- [ ] T057 [US3] Implement live-state checks and safe resume/conflict decisions for pending native-field operations in `tools/Certus.BacklogImporter/Import/OperationRecovery.cs`.
-- [ ] T058 [US3] Preserve existing titles, descriptions, body text outside the metadata block, and completed operations across reruns in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
+- [ ] T056 [US3] Implement atomic source-preserving `github.issue_number` replacement in `tools/Certus.BacklogImporter/YAML/BacklogWriter.cs`, citing `data-model.md: BacklogItem.GitHub.IssueNumber` and rejecting unsupported scalar representations.
+- [ ] T057 [US3] Implement immediate Issue-number persistence after confirmed creation in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
+- [ ] T058 [US3] Implement metadata block parsing and per-operation updates for `issue_created`, `issue_type`, `native_priority`, `project_membership`, `project_status`, and `parent_relationship` in `tools/Certus.BacklogImporter/Discovery/ImporterMetadata.cs`.
+- [ ] T059 [US3] Implement live-state checks and safe resume/conflict decisions for pending native-field operations in `tools/Certus.BacklogImporter/Import/OperationRecovery.cs`.
+- [ ] T060 [US3] Preserve existing titles, descriptions, body text outside the metadata block, and completed operations across reruns in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
 
 **Checkpoint**: US3 reruns reuse exact identities and only complete or safely resume incomplete operations.
 
@@ -159,12 +161,12 @@
 
 **Purpose**: Finish documentation, usability, and release validation.
 
-- [ ] T059 [P] Add importer usage and permissions documentation to `tools/Certus.BacklogImporter/README.md`.
-- [ ] T060 [P] Add or update solution/build documentation for importer restore/build/test commands in `README.md` and `specs/004-backlog-importer/quickstart.md`.
-- [ ] T061 Run formatting and analyzers for `tools/Certus.BacklogImporter/` and `tests/Certus.BacklogImporter.Tests/`.
-- [ ] T062 Run `dotnet build tools/Certus.BacklogImporter/Certus.BacklogImporter.csproj` and `dotnet test tests/Certus.BacklogImporter.Tests/`.
-- [ ] T063 Execute Preview and Apply validation scenarios from `specs/004-backlog-importer/quickstart.md`, including no-write Preview and rejected confirmation.
-- [ ] T064 Verify generated terminal reports, exit codes, and every backlog item classification against `specs/004-backlog-importer/contracts/importer-cli.md`.
+- [ ] T061 [P] Add importer usage and permissions documentation to `tools/Certus.BacklogImporter/README.md`.
+- [ ] T062 [P] Add or update solution/build documentation for importer restore/build/test commands in `README.md` and `specs/004-backlog-importer/quickstart.md`.
+- [ ] T063 Run formatting and analyzers for `tools/Certus.BacklogImporter/` and `tests/Certus.BacklogImporter.Tests/`.
+- [ ] T064 Run `dotnet build tools/Certus.BacklogImporter/Certus.BacklogImporter.csproj` and `dotnet test tests/Certus.BacklogImporter.Tests/`.
+- [ ] T065 Execute Preview and Apply validation scenarios from `specs/004-backlog-importer/quickstart.md`, including no-write Preview and rejected confirmation.
+- [ ] T066 Verify generated terminal reports, exit codes, and every backlog item classification against `specs/004-backlog-importer/contracts/importer-cli.md`.
 
 ---
 
@@ -202,8 +204,8 @@
 - US1 tests T019-T021 can run in parallel.
 - US4 tests T026-T030 can run in parallel, but all precede T031-T040.
 - US2 tests T041-T044 can run in parallel, but all precede T045-T050.
-- US3 tests T051-T053 can run in parallel, but all precede T054-T058.
-- Polish documentation tasks T059-T060 can run in parallel.
+- US3 tests T051-T055 can run in parallel, but all precede T056-T060.
+- Polish documentation tasks T061-T062 can run in parallel.
 
 ## Parallel Example: User Story 1
 
