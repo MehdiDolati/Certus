@@ -1,5 +1,12 @@
 # Certus MVP Scope
 
+> **Historical / Superseded for Release 1 Planning**
+>
+> This document preserves the original MVP proposal and long-term context. It is
+> no longer authoritative for Release 1 inclusion or completion criteria. Use
+> [Release 1 Scope](release-1-scope.md) as the current authority and do not derive
+> Release 1 Epics or Features from this historical scope.
+
 ## Purpose
 
 This document defines the scope of the first implementation phase of

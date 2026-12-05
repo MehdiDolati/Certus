@@ -1,6 +1,6 @@
 # Certus Product Epic Roadmap
 
-**Status:** Proposed sequencing baseline for future Spec Kit feature work
+**Status:** Active sequencing baseline for future Spec Kit feature work
 **Prepared:** 2026-11-30
 **Audience:** Product owner, researcher, and implementation contributors
 
@@ -10,60 +10,69 @@ This roadmap turns the Certus product direction into a prioritized set of epics 
 
 An epic is a product outcome, not a single Spec Kit specification or an implementation task list. Create a separate feature specification for each coherent user journey inside an epic. Review and approve each specification, plan, and task list before implementation.
 
+**Release 1 authority:** [Release 1 Scope](release-1-scope.md) is the authoritative source for Release 1 inclusion, exclusions, and completion criteria. This roadmap may describe sequencing, but it does not expand or narrow that approved scope.
+
 This roadmap records the scope choices confirmed for the next implementation sequence:
 
-- First useful release: a human-directed research and evidence workflow with bounded agent-assisted idea intake.
+- Mandatory first useful release: a human-directed research and evidence workflow fully usable without AI.
+- First useful release entry paths: direct entry from a formulated research question, or optional AI-assisted refinement of a raw idea, observation, question, or link.
+- Both entry paths converge at a human-reviewed research question and share the downstream research workflow.
+- AI-assisted idea refinement remains High Priority and may be delivered incrementally during Release 1 or afterward, but it is not a Release 1 completion gate.
 - Initial operating model: solo researcher and local/single deployment.
 - Initial market: Forex.
 - Data and experiment results: manually entered or referenced initially.
-- AI: use a bounded agent for E1 idea intake; defer broader AI assistance until the manual research workflow is useful.
-- Persian/RTL: defer the user-facing bilingual feature to a later phase.
+- Persian/RTL: Release 1 architecture and UI patterns must be localization-ready, but complete translations are deferred.
 - No internal backtesting engine, paper trading, or live broker execution in the first useful release.
 
 ## Important alignment note
 
-This roadmap is narrower and differently sequenced than some existing product documents. In particular, [MVP Scope](mvp-scope.md) includes live monitoring and AI assistance in its MVP, while [Feature Map](feature-map.md) places several features in earlier phases than this roadmap does. The Constitution now permits a dedicated Research context, approved initially for research-question ownership. Ownership of datasets and improvement proposals remains undecided and must not be inferred from that decision.
+The [Release 1 Scope](release-1-scope.md) reconciles the earlier product documents and is authoritative for Release 1 inclusion and completion. The [MVP Scope](mvp-scope.md) is retained only as historical context and must not be used to derive Release 1 commitments. The [Feature Map](feature-map.md) is the derived feature landscape and must use the same R1 boundary and scope labels.
 
-On 2026-11-29, the product owner authorized planning `002-research-question` against its clarified feature specification and this roadmap's scope only. This does not resolve roadmap authority or product-document conflicts for later features.
+The Constitution permits a dedicated Research context, approved initially for research-question ownership. Ownership of datasets and improvement proposals remains undecided and must not be inferred from that decision.
 
-On 2026-11-30, the product owner promoted agent-assisted research idea refinement to the next E1 feature after create-and-view questions. This does not authorize advanced E10 assistance, automated data acquisition, backtesting, or trading operations.
+Agent-assisted idea refinement is a high-priority E1 capability, but it is **High-priority, non-gating** and does not authorize advanced E10 assistance, automated data acquisition, backtesting, trading operations, or use of AI as a Release 1 prerequisite.
 
-Before asking Spec Kit to plan features that depend on these differences:
-
-1. Decide whether this roadmap replaces the conflicting MVP priorities or is only an additional staged roadmap.
-2. Reconcile the product documents that will be treated as authoritative input.
-3. Explicitly resolve context boundaries in the architecture guidance and constitution. Research-question ownership is resolved; do not infer ownership of datasets or improvement proposals, and do not let a generated plan bypass a constitutional rule.
-4. Keep test-first requirements mandatory. The constitution requires tests, even though the task template describes test tasks as optional.
-
-Until these items are resolved, use this document as the proposed sequencing guide, not as permission to ignore binding architecture or development rules.
+Keep test-first requirements mandatory. The constitution requires tests, even though the task template describes test tasks as optional.
 
 ## Product outcome
 
-The first useful release should let a researcher complete and revisit this loop:
+The mandatory Release 1 workflow begins with either entry path:
 
 ```text
-Idea conversation (optional user-provided files/links)
-    -> one or more Question / Observation drafts, individually approved before persistence
-       OR a retained not-worth-pursuing outcome
+Direct entry: formulated research question
+    |
+    +--> human-reviewed research question
+
+AI-assisted entry: raw idea / observation / question / link
+    -> optional AI draft(s)
+    -> human review and approval
+    |
+    +--> human-reviewed research question
+
     -> observation and hypothesis
     -> dataset and provenance
     -> experiment plan and manual result
     -> evidence and evaluation
     -> human decision
-    -> linked strategy definition
+    -> linked strategy candidate/version
+    -> basic listing and navigation of linked history
 ```
 
-After idea intake, each research and evidence step should be traceable and human-reviewed. Dataset acquisition and experiment execution remain manual; backtesting and trading execution are excluded. Failed, rejected, and inconclusive work remains part of the research record.
+The direct-entry path is **Mandatory Release 1** and must work without AI. The AI-assisted entry path is **High-priority, non-gating**: it may be delivered incrementally during Release 1 or completed afterward, but it must not delay or determine Release 1 completion. Both paths share the same downstream records and decisions.
+
+Dataset acquisition and experiment execution remain manual for Release 1; backtesting and trading execution are excluded. Failed, rejected, and inconclusive work remains part of the research record.
 
 ## Recommended phases
 
 ### Phase 0 — Align product and delivery rules
 
-Resolve the conflicting scope and architecture inputs before creating feature plans. This is a prerequisite phase, not a request to build general-purpose infrastructure.
+Apply the approved Release 1 scope as the planning authority and align architecture guidance before creating feature plans. This is a prerequisite phase, not a request to build general-purpose infrastructure.
 
 ### Phase 1 — Deliver a dependable solo research workspace
 
-Start with durable research-question capture and agent-assisted idea refinement. Then build the human-directed workflow for hypotheses, datasets, experiments, results, evidence, decisions, and strategy references. Keep market-data acquisition and experiment execution manual.
+**Mandatory Release 1.** Start with durable research-question capture and build the human-directed workflow for observations, hypotheses, datasets, experiments, results, evidence, decisions, strategy candidates/versions, and basic linked-history navigation. Keep market-data acquisition and experiment execution manual.
+
+Within this phase, deliver AI-assisted idea refinement as a **High-priority, non-gating** incremental capability when feasible. Its absence must not delay or block the manual workflow.
 
 ### Phase 2 — Improve research discovery and external workflows
 
@@ -86,9 +95,10 @@ Add these capabilities as independent increments. Live execution remains a separ
 
 **Includes**
 
-- Confirm this roadmap's authority relative to the existing MVP and feature-map documents.
+- Confirm that Release 1 Scope is the authority for inclusion and completion; reconcile roadmap and feature-map labels to it.
 - Research-question ownership is assigned to the dedicated Research context. Resolve dataset and improvement-proposal ownership when a feature depends on those artifacts.
 - Resolve material persistence and dataset-storage questions when a feature depends on them.
+- Preserve localization-ready presentation boundaries from the beginning: Persian/English and RTL/LTR must not be embedded in domain meaning or persisted research artifacts.
 - Identify current implementation that can be reused rather than replaced.
 - Preserve the Spec Kit requirement to review specifications and plans before implementation.
 
@@ -104,13 +114,14 @@ Add these capabilities as independent increments. Live execution remains a separ
 
 ### E1 — Provide a dependable solo research workspace
 
-**Priority:** First useful release  
-**Outcome:** A solo researcher can capture and revisit research questions, refine ideas through a human-directed agent conversation, and retain individually approved Question / Observation artifacts or a not-worth-pursuing outcome.
+**Priority:** Mandatory Release 1 for manual entry; AI-assisted entry is High-priority, non-gating
+**Outcome:** A solo researcher can enter a formulated question directly or optionally refine a raw idea through a human-reviewed AI conversation, then retain and revisit the same downstream research artifacts.
 
 **Candidate Spec Kit features**
 
-- Create and view a research question.
-- Chat with an agent about an idea, optionally sharing files or links, and receive clarifying questions until one or more Question / Observation drafts are ready or the agent recommends not pursuing the idea. Each draft requires individual human approval before persistence. This is the next implementable feature after create-and-view; see the [feature specification](../../specs/003-agent-assisted-research-intake/spec.md).
+- **Mandatory Release 1:** Create and view a formulated research question directly.
+- **High-priority, non-gating:** Chat with an agent about an idea, observation, question, or approved link/context, receive clarifying questions, and produce one or more drafts that require individual human approval before persistence. See the [feature specification](../../specs/003-agent-assisted-research-intake/spec.md).
+- Link either entry path to the same human-reviewed question and downstream workflow.
 - Update or change the status of a research question.
 - Show related research artifacts from a question.
 
@@ -118,7 +129,8 @@ Add these capabilities as independent increments. Live execution remains a separ
 
 - A local, single-researcher workflow.
 - Persistent records, stable identifiers, timestamps, and clear validation feedback.
-- Agent-assisted intake uses only researcher-provided messages, files, links, and an optional source question. Draft artifacts require individual human approval; the researcher decides whether to pursue generated ideas.
+- The direct-entry workflow remains complete and usable with no AI provider configured or available.
+- Agent-assisted intake uses approved researcher-provided inputs and context handling. Draft artifacts require individual human approval; the researcher decides whether to pursue generated ideas.
 - Forex is the initial research context; no market-data connection is required for idea refinement.
 - Only the storage, backup, configuration, and audit behavior required by the selected user journeys.
 
@@ -130,7 +142,7 @@ Add these capabilities as independent increments. Live execution remains a separ
 
 ### E2 — Capture observations and manage hypotheses
 
-**Priority:** First useful release  
+**Priority:** Mandatory Release 1
 **Outcome:** Researchers can turn an idea into a reviewable, falsifiable hypothesis.
 
 **Candidate Spec Kit features**
@@ -154,7 +166,7 @@ Add these capabilities as independent increments. Live execution remains a separ
 
 ### E3 — Register datasets and preserve provenance
 
-**Priority:** First useful release  
+**Priority:** Mandatory Release 1
 **Outcome:** Researchers can identify the exact data used by a research activity and understand its known quality.
 
 **Candidate Spec Kit features**
@@ -178,7 +190,7 @@ Add these capabilities as independent increments. Live execution remains a separ
 
 ### E4 — Plan experiments and record manual runs
 
-**Priority:** First useful release  
+**Priority:** Mandatory Release 1
 **Outcome:** Researchers can define a controlled test, perform it in an external tool or manually, and record the result in Certus.
 
 **Candidate Spec Kit features**
@@ -202,7 +214,7 @@ Add these capabilities as independent increments. Live execution remains a separ
 
 ### E5 — Evaluate evidence and record research decisions
 
-**Priority:** First useful release  
+**Priority:** Mandatory Release 1
 **Outcome:** Researchers can explain what the results show, what they do not show, and what they decided to do next.
 
 **Candidate Spec Kit features**
@@ -225,7 +237,7 @@ Add these capabilities as independent increments. Live execution remains a separ
 
 ### E6 — Define strategy candidates and versions
 
-**Priority:** First useful release / early follow-on  
+**Priority:** Mandatory Release 1
 **Outcome:** Researchers can represent a candidate strategy and link each version to its research basis.
 
 **Candidate Spec Kit features**
@@ -240,7 +252,7 @@ Add these capabilities as independent increments. Live execution remains a separ
 - Stable references to strategy configuration and supporting research.
 - A distinction between candidate, approved strategy, and deployed instance.
 
-**Not included:** Code generation, autonomous modification, or live activation.
+**Not included:** Promotion to an operational strategy, code generation, autonomous modification, deployment, paper/live activation, or monitoring.
 
 **Depends on:** E5.
 
@@ -248,21 +260,21 @@ Add these capabilities as independent increments. Live execution remains a separ
 
 ### E7 — Search and navigate research history
 
-**Priority:** First useful release completion  
-**Outcome:** Researchers can find prior work—including negative results—and follow its relationships.
+**Priority:** Mandatory Release 1 completion
+**Outcome:** Researchers can list and navigate prior work—including negative results—and follow its relationships.
 
 **Candidate Spec Kit features**
 
-- Search and filter research artifacts by terms and structured metadata.
-- Navigate from question to hypothesis, experiment, evidence, decision, and strategy.
-- Find previous work by instrument, timeframe, dataset, status, or outcome where supported.
+- List research records and navigate from question to observation, hypothesis, dataset, experiment, evidence, decision, and strategy candidate/version.
+- Preserve rejected and inconclusive records in the navigation history.
+- Where useful, provide basic structured lists or filters only if they remain within basic navigation rather than advanced search.
 
 **Includes**
 
 - Useful retrieval of failed, rejected, and inconclusive research.
 - Links that make provenance visible to a human reviewer.
 
-**Not included:** Vector databases or natural-language AI search before ordinary search demonstrates a limitation.
+**Not included:** Advanced full-text, semantic/vector, or natural-language search. Those are Later release capabilities.
 
 **Depends on:** E1–E6 for the artifacts being indexed.
 
@@ -349,26 +361,6 @@ Add these capabilities as independent increments. Live execution remains a separ
 
 ---
 
-### E12 — Add Persian localization and RTL support
-
-**Priority:** Deferred, but part of the product vision  
-**Outcome:** Users can switch between English and Persian while retaining their current page and workflow state.
-
-**Candidate Spec Kit features**
-
-- Translate application interface labels and messages.
-- Implement correct RTL layout and mixed Persian/English rendering.
-- Format dates, numbers, percentages, symbols, tables, and charts correctly.
-- Preserve current route, form values, and selection when switching language.
-
-**Includes:** A controlled bilingual glossary for research and trading terms.
-
-**Not included:** Translating user-authored research content automatically.
-
-**Depends on:** The UI patterns to be localized; defer the full UX, not the decision to keep UI text separate from domain data.
-
----
-
 ### E13 — Observe paper-trading and operational behavior
 
 **Priority:** Later operational phase  
@@ -438,7 +430,7 @@ E0
                               │       │
                               ├── E8  ├── E9 ── E13 ── E14
                               └── E10 │
-E3 ── E11                         E12 (UI-dependent)
+E3 ── E11
 Operational/evaluation feedback ── E15
 ```
 
@@ -484,5 +476,7 @@ The first useful release is complete when a solo Forex researcher can:
 5. Link evidence, limitations, and a human decision.
 6. Create a strategy candidate/version linked back to that research.
 7. Retrieve the full history, including rejected and inconclusive work.
+8. Use the workflow when AI assistance is unavailable.
+9. Render a representative workflow in LTR and RTL without domain-record or workflow changes.
 
-Internal backtesting, automated data-provider ingestion, AI assistance, Persian UI, paper trading, and live broker execution are not prerequisites for this release.
+AI-assisted idea refinement remains **High-priority, non-gating** and may be delivered incrementally during this release or afterward. Internal backtesting, automated data-provider ingestion, complete Persian UI translation, paper trading, live broker execution, advanced search, and natural-language retrieval are not prerequisites for this release.

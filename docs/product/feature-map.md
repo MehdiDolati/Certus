@@ -1,634 +1,366 @@
 # Certus Feature Map
 
-## Purpose
-
-This document defines the feature landscape of the Certus MVP.
-
-Features represent user-facing and system-level capabilities derived from:
-
-- Product Vision
-- Product Principles
-- Domain Model
-- MVP Scope
-
-This document does not define implementation details.
-
-Detailed requirements will be defined in individual feature specifications.
-
----
-
-# Feature Organization
-
-Certus MVP features are organized around the quantitative research and
-operation lifecycle:
-
-```mermaid
-flowchart TD
-
-    Idea[Research Idea]
-
-    Idea --> Research[Research Management]
-
-    Research --> Experiment[Experiment Management]
-
-    Experiment --> Strategy[Strategy Lifecycle]
-
-    Strategy --> Validation[Validation]
-
-    Validation --> Operation[Live Monitoring]
-
-    Operation --> Feedback[Performance Feedback]
-
-    Feedback --> Knowledge[Knowledge Management]
-
-    Knowledge --> Idea
-```
-
----
-
-# Epic Overview
-
-```mermaid
-flowchart TD
-
-    MVP[Certus MVP]
-
-    MVP --> E1[Research Management]
-
-    MVP --> E2[Experiment Management]
-
-    MVP --> E3[Strategy Lifecycle]
-
-    MVP --> E4[Validation Management]
-
-    MVP --> E5[Live Monitoring]
-
-    MVP --> E6[Knowledge Management]
-
-    MVP --> E7[AI Assistance]
-```
-
----
-
-# Epic 1: Research Management
+**Status:** Active product capability and backlog-derivation map
 
 ## Purpose
 
-Provide a structured workspace for managing quantitative research.
-
-## Related Capability
-
-- CAP-001 Quantitative Research Management
-- CAP-003 Hypothesis Generation and Management
-
----
-
-## Feature 1.1: Create Research Project
-
-### Description
-
-Allow researchers to create and organize independent research initiatives.
-
-### Example
-
-```
-AUDCAD Mean Reversion Research
-```
-
-### Priority
-
-MVP Phase 1
-
----
-
-## Feature 1.2: Manage Research Hypothesis
-
-### Description
-
-Allow researchers to define, update, and track quantitative hypotheses.
-
-### Example
-
-```
-Mean reversion strategies perform better
-during low volatility regimes.
-```
-
-### Priority
-
-MVP Phase 1
-
----
-
-## Feature 1.3: Manage Research Artifacts
-
-### Description
-
-Maintain relationships between research artifacts:
-
-- hypotheses
-- experiments
-- reports
-- strategies
-
-### Priority
-
-MVP Phase 1
-
----
-
-# Epic 2: Experiment Management
-
-## Purpose
-
-Create reproducible and traceable quantitative experiments.
-
-## Related Capability
-
-- CAP-004 Experiment Management
-
----
-
-## Feature 2.1: Create Experiment
-
-### Description
-
-Define an experiment based on a research hypothesis.
-
-### Information
-
-- hypothesis
-- market
-- timeframe
-- dataset
-- methodology
-- parameters
-
-### Priority
-
-MVP Phase 1
-
----
-
-## Feature 2.2: Store Experiment Evidence
-
-### Description
-
-Attach supporting evidence and experiment outputs.
-
-Examples:
-
-- backtest reports
-- screenshots
-- exported files
-- metrics
-
-### Priority
-
-MVP Phase 1
-
----
-
-## Feature 2.3: Compare Experiments
-
-### Description
-
-Allow comparison between different experiment results.
-
-### Priority
-
-MVP Phase 2
-
----
-
-# Epic 3: Strategy Lifecycle
-
-## Purpose
-
-Manage the transition from research output to operational strategy.
-
-## Related Capability
-
-- CAP-006 Strategy Lifecycle Management
-
----
-
-## Feature 3.1: Register Strategy Candidate
-
-### Description
-
-Create a strategy candidate from experiment results.
-
-### Principle
-
-A successful experiment does not automatically create a strategy.
-
-### Priority
-
-MVP Phase 2
-
----
-
-## Feature 3.2: Promote Candidate to Strategy
-
-### Description
-
-Convert an approved strategy candidate into an operational strategy.
-
-### Priority
-
-MVP Phase 2
-
----
-
-## Feature 3.3: Strategy Version Management
-
-### Description
-
-Maintain strategy evolution history.
-
-Examples:
-
-```
-AUDCAD MR v1
-
-AUDCAD MR v2
+This document maps user-visible and system-level outcomes to the authoritative
+Epic structure in [epic-roadmap.md](epic-roadmap.md). It is derived from the
+product vision and principles and must not redefine the [Release 1 Scope](release-1-scope.md).
+
+The Feature Map does not define implementation details or acceptance criteria.
+Those belong in individual Feature Specifications.
+
+## Scope Classifications
+
+- **Mandatory Release 1:** required for an independently usable, human-controlled
+  Release 1 research workflow.
+- **High-priority, non-gating:** strategically important and potentially
+  deliverable incrementally during or after Release 1, but not a completion gate.
+- **Later release:** a valid product capability outside Release 1.
+- **Long-term capability:** strategic direction that may extend beyond later
+  release plans.
+- **Explicitly excluded from Release 1:** not required now and requiring a
+  separate product decision before commitment.
+
+Scope classification is separate from implementation status. A planned feature
+is not necessarily implemented, partially implemented, or designed.
+
+## Cross-Cutting Release 1 Constraints
+
+These requirements apply to relevant architecture and UI work rather than
+forming a standalone Epic or Feature:
+
+- Persian/English and RTL/LTR must be considered from the beginning.
+- Language and layout direction must not be embedded in domain meaning or
+  persisted research artifacts.
+- Interface work must use localization-ready presentation patterns.
+- A representative Release 1 workflow must be able to render in LTR and RTL.
+- Complete translations, automatic translation of user-authored research, and
+  a complete language-switching experience are later capabilities.
+
+## Entry-Path Model
+
+Release 1 has two entry paths:
+
+```text
+Direct entry:
+formulated research question
+
+AI-assisted entry:
+raw idea / observation / question / link
+    -> proposed research-question draft
+    -> human review
+
+Both paths converge at:
+human-reviewed research question
+    -> observations and hypotheses
+    -> datasets and provenance
+    -> experiment planning and manual results
+    -> evidence and human decisions
+    -> strategy candidates and versions
+    -> basic linked research-history navigation
 ```
 
-### Priority
-
-Future
+The AI-assisted path does not replace or create a second downstream workflow.
 
 ---
 
-# Epic 4: Validation Management
+# E0 — Align the product roadmap and architecture
 
-## Purpose
+## Feature E0.1 — Establish the Release 1 architecture baseline
 
-Ensure strategies are evaluated through evidence-based processes.
-
-## Related Capability
-
-- CAP-005 Strategy Validation
-
----
-
-## Feature 4.1: Create Validation Report
-
-### Description
-
-Record validation activities and results.
-
-Includes:
-
-- backtest results
-- robustness checks
-- observations
-- conclusions
-
-### Priority
-
-MVP Phase 1
+- **Identifier:** E0.1
+- **Description:** Align product scope, bounded-context ownership, persistence,
+  UI boundaries, and Spec Kit inputs sufficiently that mandatory Release 1
+  features can be specified without hidden conflicts. Include localization-ready
+  presentation boundaries and RTL/LTR-aware UI patterns as cross-cutting
+  requirements.
+- **Scope classification:** Mandatory Release 1 supporting capability
+- **Dependencies:** Release 1 Scope; relevant architecture guidance
+- **Implementation status:** Status must be checked in the repository; this map
+  does not imply implementation from the presence of this planning feature.
 
 ---
 
-## Feature 4.2: Validation Decision
+# E1 — Provide a dependable solo research workspace
 
-### Description
+## Feature E1.1 — Direct research-question entry
 
-Record validation outcome.
+- **Identifier:** E1.1
+- **Description:** Create, list, retrieve, and view an already formulated
+  research question directly without AI or external providers.
+- **Scope classification:** Mandatory Release 1
+- **Dependencies:** E0
 
-Possible states:
+## Feature E1.2 — Review a research question
 
-```
-Approved
+- **Identifier:** E1.2
+- **Description:** View and navigate a saved question and related research
+  artifacts, while preserving exact human-authored question content.
+- **Scope classification:** Mandatory Release 1
+- **Dependencies:** E1.1
 
-Rejected
+## Feature E1.3 — AI-assisted idea refinement
 
-Needs More Evidence
-```
+- **Identifier:** E1.3
+- **Description:** Refine a raw idea, observation, question, or approved
+  link/context into a proposed research question for individual human review.
+  Approved drafts enter the same downstream research workflow as direct entry.
+- **Scope classification:** High-priority, non-gating
+- **Dependencies:** E0; AI provider behavior and shared-context handling remain
+  feature-specification decisions
 
-### Priority
-
-MVP Phase 2
-
----
-
-# Epic 5: Live Monitoring
-
-## Purpose
-
-Connect validated strategies with real-world observation.
-
-## Related Capability
-
-- CAP-008 Execution and Feedback Loop
-
----
-
-## Feature 5.1: Register Deployment Instance
-
-### Description
-
-Represent a deployed strategy instance.
-
-Example:
-
-```
-Strategy:
-
-AUDCAD MR v2
-
-
-Deployment:
-
-MT4 Demo Account
-```
-
-### Priority
-
-MVP Phase 2
+AI-assisted refinement may be delivered incrementally during Release 1 or after
+it. It must remain high priority and must not delay or determine manual workflow
+completion.
 
 ---
 
-## Feature 5.2: MT4 Monitoring Adapter
+# E2 — Capture observations and manage hypotheses
 
-### Description
+## Feature E2.1 — Record observations and hypotheses
 
-Provide the first platform integration for live monitoring.
+- **Identifier:** E2.1
+- **Description:** Record a dated observation or formulate a linked, falsifiable
+  hypothesis while keeping observation, assumption, interpretation, and
+  hypothesis meanings distinct.
+- **Scope classification:** Mandatory Release 1
+- **Dependencies:** E1
 
-Responsibilities:
+## Feature E2.2 — Review and update research propositions
 
-- collect trading status
-- collect positions
-- collect performance data
-
-### Design Principle
-
-MT4 is an adapter, not a platform dependency.
-
-### Priority
-
-MVP Phase 2
-
----
-
-## Feature 5.3: Live Strategy Dashboard
-
-### Description
-
-Provide visibility into active strategies.
-
-Display:
-
-- positions
-- equity
-- drawdown
-- performance metrics
-- strategy status
-
-### Priority
-
-MVP Phase 2
+- **Identifier:** E2.2
+- **Description:** Preserve human review, revision, rejection, deferral, and
+  inconclusive states for observations and hypotheses with their rationale.
+- **Scope classification:** Mandatory Release 1
+- **Dependencies:** E2.1
 
 ---
 
-## Feature 5.4: Execution Feedback Capture
+# E3 — Register datasets and preserve provenance
 
-### Description
+## Feature E3.1 — Register datasets and references
 
-Capture differences between expected and real-world behavior.
+- **Identifier:** E3.1
+- **Description:** Manually register a dataset or reference an external dataset
+  with provenance sufficient to identify the data used by a research activity.
+- **Scope classification:** Mandatory Release 1
+- **Dependencies:** E0
 
-Examples:
-
-- slippage
-- execution issues
-- performance deviation
-
-### Priority
-
-Future / MVP Extension
+**Explicitly excluded from Release 1:** automatic market-data acquisition,
+provider integration, automatic ingestion, and automatic dataset updates.
 
 ---
 
-# Epic 6: Knowledge Management
+# E4 — Plan experiments and record manual runs
 
-## Purpose
+## Feature E4.1 — Plan and record a manual experiment
 
-Preserve and reuse quantitative knowledge.
+- **Identifier:** E4.1
+- **Description:** Define an experiment plan, link it to a hypothesis and
+  dataset, and manually record external execution status, configuration,
+  run outputs, and results.
+- **Scope classification:** Mandatory Release 1
+- **Dependencies:** E2 and E3
 
-## Related Capability
+The experiment is performed outside Certus when necessary. Certus does not
+execute or internally backtest the experiment in Release 1.
 
-- CAP-009 Quantitative Knowledge Management
-
----
-
-## Feature 6.1: Knowledge Artifact Repository
-
-### Description
-
-Store research knowledge artifacts.
-
-Examples:
-
-- failed experiments
-- successful strategies
-- validation reports
-
-### Priority
-
-MVP Phase 1
+**Explicitly excluded from Release 1:** internal backtesting, automated
+experiment execution, and assumptions of external-tool APIs.
 
 ---
 
-## Feature 6.2: Research Knowledge Search
+# E5 — Evaluate evidence and record research decisions
 
-### Description
+## Feature E5.1 — Link evidence and assess limitations
 
-Allow researchers to discover previous work.
+- **Identifier:** E5.1
+- **Description:** Link manually supplied evidence to an experiment or
+  hypothesis, separate observations from interpretation and assumptions, and
+  preserve limitations and provenance.
+- **Scope classification:** Mandatory Release 1
+- **Dependencies:** E2 and E4
 
-Example:
+## Feature E5.2 — Record a human research decision
 
-```
-Have we tested mean reversion
-strategies on AUDCAD before?
-```
+- **Identifier:** E5.2
+- **Description:** Record an accepted, rejected, inconclusive, or needs-more-
+  evidence decision together with human rationale.
+- **Scope classification:** Mandatory Release 1
+- **Dependencies:** E5.1
 
-### Priority
-
-MVP Phase 3
-
----
-
-# Epic 7: AI Assistance
-
-## Purpose
-
-Increase research productivity through AI assistance.
-
-## Related Capability
-
-- CAP-010 AI Agent Collaboration Framework
+This is a research decision, not strategy production approval or deployment
+authorization.
 
 ---
 
-## Feature 7.1: Research Document Assistant
+# E6 — Define strategy candidates and versions
 
-### Description
+## Feature E6.1 — Register and version strategy candidates
 
-Assist with:
+- **Identifier:** E6.1
+- **Description:** Register a strategy candidate and maintain candidate or
+  strategy specification versions linked to their supporting research,
+  experiments, evidence, and decisions.
+- **Scope classification:** Mandatory Release 1
+- **Dependencies:** E5
 
-- hypothesis writing
-- report generation
-- summarization
-
-### Priority
-
-MVP Phase 3
-
----
-
-## Feature 7.2: Knowledge Assistant
-
-### Description
-
-Enable natural language interaction with research knowledge.
-
-Example:
-
-```
-What strategies failed because of overfitting?
-```
-
-### Priority
-
-Future
+**Explicitly excluded from Release 1:** promotion to an operational strategy,
+code generation, autonomous modification, deployment, paper/live activation,
+and monitoring.
 
 ---
 
-# MVP Delivery Roadmap
+# E7 — Search and navigate research history
 
-## Phase 1: Research Foundation
+## Feature E7.1 — Navigate linked research history
 
-Goal:
+- **Identifier:** E7.1
+- **Description:** List and follow links from questions through observations,
+  hypotheses, datasets, experiments, evidence, decisions, and strategy candidates
+  or versions, including rejected and inconclusive work.
+- **Scope classification:** Mandatory Release 1
+- **Dependencies:** E1 through E6
 
-Build the research operating system.
+Basic structured listing and filtering may be included only as navigation.
 
-Features:
-
-```mermaid
-flowchart LR
-
-    Project[Research Project]
-
-    Project --> Hypothesis[Hypothesis]
-
-    Hypothesis --> Experiment[Experiment]
-
-    Experiment --> Evidence[Evidence]
-
-    Evidence --> Validation[Validation Report]
-
-    Validation --> Knowledge[Knowledge Base]
-```
+**Explicitly excluded from Release 1:** advanced full-text, semantic/vector,
+and natural-language search.
 
 ---
 
-## Phase 2: Strategy Operation
+# E8 — Standardize StrategyQuant X result submission
 
-Goal:
+## Feature E8.1 — Submit external tool results manually
 
-Connect validated research with live observation.
+- **Identifier:** E8.1
+- **Description:** Submit externally produced StrategyQuant X reports and
+  configuration through a consistent, provenance-preserving manual record.
+- **Scope classification:** Later release
+- **Dependencies:** E3, E4, and E5
+- **Deferral reason:** Only add this standard format after generic manual
+  experiment result capture demonstrates the need.
 
-Features:
-
-```mermaid
-flowchart LR
-
-    Strategy[Trading Strategy]
-
-    Strategy --> Deployment[Deployment Instance]
-
-    Deployment --> Monitoring[Live Monitoring]
-
-    Monitoring --> Feedback[Performance Feedback]
-
-```
+It does not imply UI automation or a presumed StrategyQuant X API.
 
 ---
 
-## Phase 3: AI Augmentation
+# E9 — Govern strategy lifecycle transitions
 
-Goal:
+## Feature E9.1 — Record strategy lifecycle and approval history
 
-Increase research efficiency.
+- **Identifier:** E9.1
+- **Description:** Define strategy lifecycle states and preserve evidence-based
+  approval, rejection, deferral, rollback, and responsible-human decisions.
+- **Scope classification:** Later release
+- **Dependencies:** E5 and E6
 
-Features:
-
-- Research Assistant
-- Knowledge Assistant
-- Automated Analysis
-
----
-
-# Feature Development Principles
-
-Features must follow these principles:
-
-## Traceability
-
-Every feature must map to:
-
-- capability
-- domain concept
-- user value
+This capability governs later operational promotion and does not change Release 1
+candidate or version recording.
 
 ---
 
-## Incremental Delivery
+# E10 — Extend bounded AI research assistance
 
-Features should deliver value independently.
+## Feature E10.1 — Assist with selected bounded research tasks
 
----
+- **Identifier:** E10.1
+- **Description:** Summarize approved research records, propose hypotheses for
+  human review, or analyze submitted experiment results with traceable evidence
+  and limitations.
+- **Scope classification:** Later release
+- **Dependencies:** E2, E4, E5, and applicable governance decisions
 
-## Human-in-the-loop
-
-Automation should increase gradually.
-
----
-
-## Artifact Driven Development
-
-Each feature should produce and consume structured artifacts.
+It is broader AI assistance distinct from E1.3 AI-assisted idea refinement,
+which remains high priority and is independently mapped.
 
 ---
 
-# Summary
+# E11 — Integrate Forex market-data providers
 
-The Certus MVP feature map defines the first building blocks of an
-AI-native quantitative research organization.
+## Feature E11.1 — Acquire Forex data through provider adapters
 
-The implementation path is:
+- **Identifier:** E11.1
+- **Description:** Import Forex data through replaceable provider contracts while
+  retaining source, configuration, and provenance.
+- **Scope classification:** Later release
+- **Dependencies:** E3
 
-```
-Feature
+**Explicitly excluded from Release 1:** automatic data acquisition and provider
+integration.
 
-   |
+---
 
-Specification
+# E13 — Observe paper-trading and operational behavior
 
-   |
+## Feature E13.1 — Register and observe a paper deployment
 
-Implementation
+- **Identifier:** E13.1
+- **Description:** Register a paper deployment of an approved strategy and
+  record positions, performance, execution quality, and operational status.
+- **Scope classification:** Later release
+- **Dependencies:** E6 and E9
 
-   |
+**Explicitly excluded from Release 1:** paper/live monitoring, deployment,
+automated intervention, and live order execution.
 
-Validation
+---
 
-   |
+# E14 — Govern production execution and capital changes
 
-Knowledge Artifact
-```
+## Feature E14.1 — Authorize and record production operations
 
-Each feature contributes to the long-term vision while remaining useful as
-an independent capability.
+- **Identifier:** E14.1
+- **Description:** Record authorized deployment, broker integration, capital
+  changes, risk changes, rollback, incident response, and retirement.
+- **Scope classification:** Later release
+- **Dependencies:** E9 and E13
+
+**Explicitly excluded from Release 1:** production execution and autonomous
+capital or risk decisions.
+
+---
+
+# E15 — Manage improvement proposals
+
+## Feature E15.1 — Record and evaluate improvement proposals
+
+- **Identifier:** E15.1
+- **Description:** Link a human-supervised improvement proposal to evidence,
+  expected outcomes, evaluation criteria, implementation, results, and lessons.
+- **Scope classification:** Later release
+- **Dependencies:** sufficient execution and evaluation history
+
+It does not imply autonomous self-modification.
+
+---
+
+## Later Knowledge Capability — Advanced research search
+
+- **Scope classification:** Later release / Long-term capability
+- **Description:** Advanced full-text, semantic, vector, or natural-language
+  retrieval of research knowledge.
+- **Epic mapping:** Not assigned an Epic in the roadmap. It must not create a
+  second Epic numbering system and should be considered for a later Feature
+  under an appropriate existing or newly approved Epic.
+
+---
+
+# Long-Term Operational and Knowledge Capabilities
+
+The following remain part of the product vision but are not Release 1
+capabilities:
+
+- Production strategy lifecycle and retirement.
+- Closed-loop real-world performance feedback.
+- Portfolio and risk governance.
+- Advanced market intelligence and additional asset classes.
+- Bounded multi-agent collaboration.
+- Broader knowledge agents and natural-language knowledge retrieval.
+- Continuous improvement and autonomous-research limits governed by explicit
+  product decisions.
+
+These capabilities must not be represented as independently implemented or
+committed because they appear in this feature map.
