@@ -19,8 +19,8 @@
 
 - [ ] T001 Create the console project at `tools/Certus.BacklogImporter/Certus.BacklogImporter.csproj` targeting `net10.0` with YamlDotNet.
 - [ ] T002 [P] Create the xUnit test project at `tests/Certus.BacklogImporter.Tests/Certus.BacklogImporter.Tests.csproj` with FluentAssertions and Moq.
-- [ ] T003 [P] Add both projects to `Certus.slnx` while keeping runtime project dependencies unchanged.
-- [ ] T004 [P] Create source folders `tools/Certus.BacklogImporter/{Models,Parsing,Validation,Discovery,GitHub,Import,Reporting,YAML}/` and test folders `tests/Certus.BacklogImporter.Tests/{Validation,Discovery,Import,GitHub,Reporting}/`.
+- [ ] T003 Add both projects to `Certus.slnx` only after T001 and T002 exist, while keeping runtime project dependencies unchanged.
+- [ ] T004 [P] Create source folders `tools/Certus.BacklogImporter/{Models,Parsing,Validation,Discovery,GitHub,Import,Reporting,YAML}/` and test folders `tests/Certus.BacklogImporter.Tests/{Models,Validation,Discovery,Import,GitHub,Reporting}/`.
 - [ ] T005 Create `tools/Certus.BacklogImporter/Program.cs` with `preview` and `apply` command parsing plus exit-code mapping from `specs/004-backlog-importer/contracts/importer-cli.md`.
 
 **Checkpoint**: Projects, folders, dependencies, and CLI entry point exist.
@@ -29,125 +29,128 @@
 
 ## Phase 2: Foundational (Blocking Prerequisites)
 
-**Purpose**: Implement shared models, interfaces, YAML parsing, validation primitives, and reporting needed by every story.
+**Purpose**: Implement shared models, YAML parsing, structural and item validation, identity metadata, read-only GitHub access, and reporting needed before Preview.
 
 **CRITICAL**: No user-story work begins until this phase is complete.
 
 - [ ] T006 [P] Write failing model/enum tests for `BacklogDocument`, `BacklogItem`, `StableIdentityMarker`, `ImportPlanItem`, `GitHubIssue`, `GitHubEnvironment`, and `ImporterOperationMetadata` in `tests/Certus.BacklogImporter.Tests/Models/ModelTests.cs`.
-- [ ] T007 [P] Implement shared models and enums in `tools/Certus.BacklogImporter/Models/` using `data-model.md`: `BacklogDocument.SchemaVersion`, `BacklogDocument.Product`, `BacklogDocument.Items`, `BacklogItem.Id`, `BacklogItem.Type`, `BacklogItem.Title`, `BacklogItem.Description`, `BacklogItem.Priority`, `BacklogItem.Scope`, `BacklogItem.Status`, `BacklogItem.Parent`, `BacklogItem.Dependencies`, `BacklogItem.Source`, `BacklogItem.GitHub.IssueNumber`, `StableIdentityMarker` exact marker form, `ImporterOperationMetadata` allowed states, `ImportPlanItem.Item`, `ImportPlanItem.Classification`, `ImportPlanItem.ExistingIssue`, `ImportPlanItem.Operations`, `ImportPlanItem.FailureCause`, `GitHubIssue.NodeId`, `GitHubIssue.DatabaseId`, `GitHubIssue.RestIssueId`, `GitHubIssue.Number`, `GitHubIssue.Title`, `GitHubIssue.Body`, `GitHubIssue.IssueTypeId`, `GitHubIssue.IssueFieldValues`, `GitHubEnvironment.RepositoryId`, `GitHubEnvironment.ProjectId`, `GitHubEnvironment.StatusFieldId`, `GitHubEnvironment.StatusOptions`, `GitHubEnvironment.IssueTypeIds`, `GitHubEnvironment.NativePriorityFieldId`, and `GitHubEnvironment.NativePriorityOptions`.
+- [ ] T007 Implement shared models and enums in `tools/Certus.BacklogImporter/Models/` using `data-model.md`: `BacklogDocument.SchemaVersion`, `BacklogDocument.Product`, `BacklogDocument.Items`, `BacklogItem.Id`, `BacklogItem.Type`, `BacklogItem.Title`, `BacklogItem.Description`, `BacklogItem.Priority`, `BacklogItem.Scope`, `BacklogItem.Status`, `BacklogItem.Parent`, `BacklogItem.Dependencies`, `BacklogItem.Source`, `BacklogItem.GitHub.IssueNumber`, `StableIdentityMarker` exact marker form, `ImporterOperationMetadata` allowed states, `ImportPlanItem.Item`, `ImportPlanItem.Classification`, `ImportPlanItem.ExistingIssue`, `ImportPlanItem.Operations`, `ImportPlanItem.FailureCause`, `GitHubIssue.NodeId`, `GitHubIssue.DatabaseId`, `GitHubIssue.RestIssueId`, `GitHubIssue.Number`, `GitHubIssue.Title`, `GitHubIssue.Body`, `GitHubIssue.IssueTypeId`, `GitHubIssue.IssueFieldValues`, `GitHubEnvironment.RepositoryId`, `GitHubEnvironment.ProjectId`, `GitHubEnvironment.StatusFieldId`, `GitHubEnvironment.StatusOptions`, `GitHubEnvironment.IssueTypeIds`, `GitHubEnvironment.NativePriorityFieldId`, and `GitHubEnvironment.NativePriorityOptions`.
 - [ ] T008 [P] Write failing YAML parser tests for supported block-style input, unknown fields, item aliases, malformed scalar representations, and UTF-8/line-ending preservation in `tests/Certus.BacklogImporter.Tests/Validation/YamlParsingTests.cs`.
 - [ ] T009 Implement typed YamlDotNet parsing and source-preserving YAML loading in `tools/Certus.BacklogImporter/Parsing/BacklogYamlParser.cs`.
-- [ ] T010 [P] Write failing structural validator tests for all item and document constraint scopes in `tests/Certus.BacklogImporter.Tests/Validation/StructuralValidationTests.cs`.
-- [ ] T011 Implement complete structural validation in `tools/Certus.BacklogImporter/Validation/BacklogValidator.cs` using `data-model.md` constraints for `BacklogDocument`, `BacklogItem`, and the canonical Issue-mapping rules.
+- [ ] T010 [P] Write failing validation tests in `tests/Certus.BacklogImporter.Tests/Validation/StructuralValidationTests.cs` for complete-document constraints and in `tests/Certus.BacklogImporter.Tests/Validation/ItemValidationTests.cs` for item-level invalidation.
+- [ ] T011 Implement complete structural validation and item-level validation separation in `tools/Certus.BacklogImporter/Validation/BacklogValidator.cs`, citing `data-model.md: BacklogDocument.SchemaVersion`, `BacklogDocument.Product`, `BacklogDocument.Items`, `BacklogItem.Id`, `BacklogItem.Type`, `BacklogItem.Title`, `BacklogItem.Description`, `BacklogItem.Priority`, `BacklogItem.Scope`, `BacklogItem.Status`, `BacklogItem.Parent`, `BacklogItem.Dependencies`, and `BacklogItem.GitHub.IssueNumber`.
 - [ ] T012 [P] Write failing marker and importer-metadata parser tests in `tests/Certus.BacklogImporter.Tests/Discovery/MarkerMetadataTests.cs`.
 - [ ] T013 Implement exact marker formatting/discovery and delimited importer metadata parsing/updating in `tools/Certus.BacklogImporter/Discovery/StableIdentityMarker.cs` and `tools/Certus.BacklogImporter/Discovery/ImporterMetadata.cs`.
-- [ ] T014 [P] Define the YAML persistence boundary and GitHub operation interfaces in `tools/Certus.BacklogImporter/YAML/IBacklogWriter.cs` and `tools/Certus.BacklogImporter/GitHub/IGitHubClient.cs`.
-- [ ] T015 Implement the terminal report model and renderer for all six classifications, counts, failure causes, and Issue links in `tools/Certus.BacklogImporter/Reporting/ImportReport.cs`.
+- [ ] T014 [P] Write failing tests for the read-only GitHub boundary and environment discovery in `tests/Certus.BacklogImporter.Tests/GitHub/ReadClientTests.cs`.
+- [ ] T015 Define read-only GitHub interfaces in `tools/Certus.BacklogImporter/GitHub/IGitHubReadClient.cs`, covering authenticated identity, repository access, Issue lookup/search, Project and field discovery, native Issue Type discovery, native Priority discovery, and Sub-issues state reads.
+- [ ] T016 Implement the read-only `gh api` client in `tools/Certus.BacklogImporter/GitHub/GitHubReadClient.cs`, using REST and GraphQL only for read operations required by Preview and preflight.
+- [ ] T017 [P] Write failing terminal-report tests for all six classifications, counts, failure causes, and Issue links in `tests/Certus.BacklogImporter.Tests/Reporting/TerminalReportTests.cs`.
+- [ ] T018 Implement the terminal report model and renderer in `tools/Certus.BacklogImporter/Reporting/ImportReport.cs`.
 
-**Checkpoint**: Shared parsing, models, validation, exact identity, metadata primitives, boundaries, and reporting are ready.
+**Checkpoint**: Shared parsing, validation, exact identity, metadata primitives, read-only GitHub access, and reporting are ready.
 
 ---
 
-## Phase 3: User Story 1 - Preview the Approved Backlog Transfer (Priority: P1) MVP
+## Phase 3: User Story 1 - Preview the Approved Backlog Transfer (Priority: P1) 🎯 MVP
 
 **Goal**: Produce a complete non-mutating plan for every backlog item.
 
-**Independent Test**: Run preview with valid and invalid YAML; verify GitHub/YAML state remains unchanged and every item receives `CREATE`, `ALREADY_IMPORTED`, `RESUME`, `SKIPPED`, `CONFLICT`, or `INVALID`.
+**Independent Test**: Run Preview with valid and invalid YAML; verify GitHub/YAML state remains unchanged and every item receives `CREATE`, `ALREADY_IMPORTED`, `RESUME`, `SKIPPED`, `CONFLICT`, or `INVALID`.
 
 ### Tests for User Story 1
 
-- [ ] T016 [P] [US1] Write preview tests proving no GitHub or YAML mutation and correct exit codes in `tests/Certus.BacklogImporter.Tests/Import/PreviewTests.cs`.
-- [ ] T017 [P] [US1] Write discovery tests for exact marker reuse, title mismatch rejection, duplicate markers, and zero-match creation eligibility in `tests/Certus.BacklogImporter.Tests/Discovery/DiscoveryTests.cs`.
-- [ ] T018 [P] [US1] Write CLI contract tests for preview defaults and `--backlog`, `--repository`, and `--project` overrides in `tests/Certus.BacklogImporter.Tests/Import/CliContractTests.cs`.
+- [ ] T019 [P] [US1] Write Preview tests proving no GitHub or YAML mutation and correct exit codes in `tests/Certus.BacklogImporter.Tests/Import/PreviewTests.cs`.
+- [ ] T020 [P] [US1] Write discovery tests for exact marker reuse, title mismatch rejection, duplicate markers, mapped-marker mismatch, and zero-match creation eligibility in `tests/Certus.BacklogImporter.Tests/Discovery/DiscoveryTests.cs`.
+- [ ] T021 [P] [US1] Write CLI contract tests for Preview defaults and `--backlog`, `--repository`, and `--project` overrides in `tests/Certus.BacklogImporter.Tests/Import/CliContractTests.cs`.
 
 ### Implementation for User Story 1
 
-- [ ] T019 [US1] Implement read-only GitHub discovery for exact markers and mapped Issue validation in `tools/Certus.BacklogImporter/Discovery/BacklogDiscovery.cs`.
-- [ ] T020 [US1] Implement the non-mutating preview plan and structural/item-result assembly in `tools/Certus.BacklogImporter/Import/PreviewPlanner.cs`.
-- [ ] T021 [US1] Wire the `preview` command in `tools/Certus.BacklogImporter/Program.cs` to return contract exit codes 0, 2, or 3 and render the report through `tools/Certus.BacklogImporter/Reporting/ImportReport.cs`.
-- [ ] T022 [US1] Ensure preview performs no calls through mutating `IGitHubClient` or `IBacklogWriter` methods and emit the completed plan through `tools/Certus.BacklogImporter/Reporting/ImportReport.cs`.
+- [ ] T022 [US1] Implement read-only GitHub discovery for exact markers and mapped Issue validation in `tools/Certus.BacklogImporter/Discovery/BacklogDiscovery.cs` using `IGitHubReadClient` established in T015-T016.
+- [ ] T023 [US1] Implement the non-mutating Preview plan and structural/item-result assembly in `tools/Certus.BacklogImporter/Import/PreviewPlanner.cs`.
+- [ ] T024 [US1] Wire the `preview` command in `tools/Certus.BacklogImporter/Program.cs` to return contract exit codes 0, 2, or 3 and render the report through `tools/Certus.BacklogImporter/Reporting/ImportReport.cs`.
+- [ ] T025 [US1] Ensure Preview invokes only read methods on `IGitHubReadClient` and no `IBacklogWriter` or GitHub mutation methods, and emit the completed plan through `tools/Certus.BacklogImporter/Reporting/ImportReport.cs`.
 
-**Checkpoint**: US1 preview is complete and independently non-mutating.
-
----
-
-## Phase 4: User Story 2 - Apply with Explicit Confirmation (Priority: P1)
-
-**Goal**: Apply only an accepted plan, in Epic-first order, with independent-item failure isolation.
-
-**Independent Test**: Reject and accept interactive confirmation, verify reject performs no writes, Epics precede Features, ordinary dependency failures do not skip items, and parent failures skip Features.
-
-### Tests for User Story 2
-
-- [ ] T023 [P] [US2] Write confirmation tests that reject EOF and every response except the documented affirmative response in `tests/Certus.BacklogImporter.Tests/Import/ApplyConfirmationTests.cs`.
-- [ ] T024 [P] [US2] Write Epic-before-Feature and parent/ordinary-dependency ordering tests in `tests/Certus.BacklogImporter.Tests/Import/ImportOrderingTests.cs`.
-- [ ] T025 [P] [US2] Write independent-failure and terminal-report tests in `tests/Certus.BacklogImporter.Tests/Reporting/TerminalReportTests.cs`.
-
-### Implementation for User Story 2
-
-- [ ] T026 [US2] Implement explicit confirmation prompting with no non-interactive bypass in `tools/Certus.BacklogImporter/Import/ApplyCommand.cs`.
-- [ ] T027 [US2] Implement Epic-first, parent-aware import ordering in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
-- [ ] T028 [US2] Implement creation and independent-operation processing for valid items in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
-- [ ] T029 [US2] Implement `SKIPPED` Feature handling for invalid, failed, or unavailable parent Epics while preserving ordinary dependency semantics in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
-- [ ] T030 [US2] Wire `apply` exit codes 0, 1, 2, 3, and 4 in `tools/Certus.BacklogImporter/Program.cs` according to `specs/004-backlog-importer/contracts/importer-cli.md`.
-- [ ] T031 [US2] Emit every item exactly once with a terminal `CREATE`, `ALREADY_IMPORTED`, `RESUME`, `SKIPPED`, `CONFLICT`, or `INVALID` result in `tools/Certus.BacklogImporter/Reporting/ImportReport.cs`.
-
-**Checkpoint**: US2 apply requires explicit confirmation and processes valid items safely in the required order.
+**Checkpoint**: US1 Preview is complete and independently non-mutating.
 
 ---
 
-## Phase 5: User Story 3 - Recover and Remain Idempotent (Priority: P1)
+## Phase 4: User Story 4 - GitHub Environment and Mapping (Priority: P2)
 
-**Goal**: Reuse exact-marker Issues and resume only demonstrably safe incomplete operations.
+**Goal**: Validate and map GitHub preflight and mutation capabilities before Apply, while preserving exact parent/dependency semantics.
 
-**Independent Test**: Repeat apply after full, partial, mapped-mismatch, deleted-mapped, metadata-malformed, or metadata-ambiguous outcomes and verify duplicate/resume/conflict behavior.
-
-### Tests for User Story 3
-
-- [ ] T032 [P] [US3] Write rerun, duplicate-marker, mapped-marker-mismatch, and deleted-mapped-Issue tests in `tests/Certus.BacklogImporter.Tests/Discovery/IdempotencyTests.cs`.
-- [ ] T033 [P] [US3] Write independent Issue Type/Priority metadata recovery tests in `tests/Certus.BacklogImporter.Tests/Import/OperationRecoveryTests.cs`.
-- [ ] T034 [P] [US3] Write YAML Issue-number persistence tests for comments, ordering, line endings, quotes, aliases, duplicate keys, and atomic sibling replacement in `tests/Certus.BacklogImporter.Tests/Import/YamlPersistenceTests.cs`.
-- [ ] T035 [P] [US3] Write manual-content and metadata-conflict preservation tests in `tests/Certus.BacklogImporter.Tests/Discovery/ConflictTests.cs`.
-
-### Implementation for User Story 3
-
-- [ ] T036 [US3] Implement atomic source-preserving `github.issue_number` replacement in `tools/Certus.BacklogImporter/YAML/BacklogWriter.cs`, citing `data-model.md: BacklogItem.GitHub.IssueNumber` and rejecting unsupported scalar representations.
-- [ ] T037 [US3] Implement immediate Issue-number persistence after confirmed creation in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
-- [ ] T038 [US3] Implement metadata block parsing and per-operation updates for `issue_created`, `issue_type`, `native_priority`, `project_membership`, `project_status`, and `parent_relationship` in `tools/Certus.BacklogImporter/Discovery/ImporterMetadata.cs`.
-- [ ] T039 [US3] Implement live-state checks and safe resume/conflict decisions for pending native-field operations in `tools/Certus.BacklogImporter/Import/OperationRecovery.cs`.
-- [ ] T040 [US3] Preserve existing titles, descriptions, body text outside the metadata block, and completed operations across reruns in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
-- [ ] T041 [US3] Report ambiguous mapped Issues, malformed metadata, and unsafe overwrites as `CONFLICT` in `tools/Certus.BacklogImporter/Discovery/ConflictClassifier.cs`.
-
-**Checkpoint**: US3 reruns reuse exact identities and only complete or safely resume incomplete operations.
-
----
-
-## Phase 6: User Story 4 - Validate and Map Every Backlog Item (Priority: P2)
-
-**Goal**: Validate the complete YAML and GitHub environment before writes, then map every approved field and relationship.
-
-**Independent Test**: Supply structural/item errors and missing prerequisites; verify structural and preflight outcomes stop writes, while invalid items remain isolated and valid fields/relationships are configured.
+**Independent Test**: Supply structural or item errors and missing prerequisites; verify structural/preflight failures stop writes, invalid items remain isolated, valid fields/relationships are configured, and ordinary dependency failures do not skip items.
 
 ### Tests for User Story 4
 
-- [ ] T042 [P] [US4] Expand structural-validation tests to cover duplicate IDs, unsupported type/schema, required text, priority, scope, status, parent/dependency, cycles, and mapping errors in `tests/Certus.BacklogImporter.Tests/Validation/StructuralValidationTests.cs`.
-- [ ] T043 [P] [US4] Write item-level invalidation versus structural-failure tests in `tests/Certus.BacklogImporter.Tests/Validation/ItemValidationTests.cs`.
-- [ ] T044 [P] [US4] Write GitHub environment preflight tests for authentication, repository, Project, Issue Types, native Priority, Status options, and Sub-issues capability in `tests/Certus.BacklogImporter.Tests/GitHub/PreflightTests.cs`.
-- [ ] T045 [P] [US4] Write native field, Project membership/Status, and Sub-issues payload tests in `tests/Certus.BacklogImporter.Tests/GitHub/FieldRelationshipTests.cs`.
+- [ ] T026 [P] [US4] Write GitHub environment preflight tests for authentication, repository, Project, Issue Types, native Priority, Status options, permissions, and Sub-issues capability in `tests/Certus.BacklogImporter.Tests/GitHub/PreflightTests.cs`.
+- [ ] T027 [P] [US4] Write native field, Project membership/Status, and Sub-issues payload tests in `tests/Certus.BacklogImporter.Tests/GitHub/FieldRelationshipTests.cs`.
+- [ ] T028 [P] [US4] Write parent-failure, invalid-Feature, and ordinary-dependency semantics tests in `tests/Certus.BacklogImporter.Tests/Import/ParentDependencyTests.cs`.
 
 ### Implementation for User Story 4
 
-- [ ] T046 [US4] Complete item-level validation and structural-validation result separation in `tools/Certus.BacklogImporter/Validation/BacklogValidator.cs`, citing `data-model.md: BacklogDocument.SchemaVersion`, `BacklogDocument.Product`, `BacklogDocument.Items`, `BacklogItem.Id`, `BacklogItem.Type`, `BacklogItem.Title`, `BacklogItem.Description`, `BacklogItem.Priority`, `BacklogItem.Scope`, `BacklogItem.Status`, `BacklogItem.Parent`, `BacklogItem.Dependencies`, and `BacklogItem.GitHub.IssueNumber`.
-- [ ] T047 [US4] Implement `gh api`-based GitHub read and mutation boundaries in `tools/Certus.BacklogImporter/GitHub/GitHubClient.cs`, including REST and GraphQL command construction.
-- [ ] T048 [US4] Implement read-only preflight for repository, Project, native Issue Types, native Priority field/options, Project Status options, permissions, and Sub-issues capability in `tools/Certus.BacklogImporter/GitHub/Preflight.cs`.
-- [ ] T049 [US4] Implement Issue creation body mapping for stable marker, description, dependencies, scope, and Sources in `tools/Certus.BacklogImporter/Import/IssueMapper.cs`.
-- [ ] T050 [US4] Implement native Issue Type and native Priority operations independently in `tools/Certus.BacklogImporter/GitHub/NativeFieldOperations.cs`.
-- [ ] T051 [US4] Implement Project item addition and exact Status option updates in `tools/Certus.BacklogImporter/GitHub/ProjectOperations.cs`.
-- [ ] T052 [US4] Implement official Epic-to-Feature Sub-issues operations using parent Issue number and child REST database ID in `tools/Certus.BacklogImporter/GitHub/SubIssueOperations.cs`, citing `data-model.md: GitHubIssue.NodeId`, `GitHubIssue.DatabaseId`, `GitHubIssue.RestIssueId`, `GitHubIssue.Number`, and `ImporterOperationMetadata.parent_relationship`.
-- [ ] T053 [US4] Implement a null-priority path that leaves native Priority unset and records independent metadata in `tools/Certus.BacklogImporter/GitHub/NativeFieldOperations.cs`.
-- [ ] T054 [US4] Implement changed-YAML-versus-existing-GitHub difference reporting without rewriting manual content in `tools/Certus.BacklogImporter/Discovery/ConflictClassifier.cs`.
+- [ ] T029 [US4] Define GitHub mutation boundaries and YAML persistence boundaries in `tools/Certus.BacklogImporter/GitHub/IGitHubMutationClient.cs` and `tools/Certus.BacklogImporter/YAML/IBacklogWriter.cs`.
+- [ ] T030 [US4] Implement `gh api`-based GitHub mutation operations in `tools/Certus.BacklogImporter/GitHub/GitHubMutationClient.cs`, including REST Issue/body/native-field/Sub-issues operations and GraphQL Project operations.
+- [ ] T031 [US4] Implement read-only preflight for repository, Project, native Issue Types, native Priority field/options, Project Status options, permissions, and Sub-issues capability in `tools/Certus.BacklogImporter/GitHub/Preflight.cs`, using read-only discovery established before Preview.
+- [ ] T032 [US4] Implement Issue creation body mapping for stable marker, description, dependencies, scope, and Sources in `tools/Certus.BacklogImporter/Import/IssueMapper.cs`.
+- [ ] T033 [US4] Implement native Issue Type and native Priority operations independently in `tools/Certus.BacklogImporter/GitHub/NativeFieldOperations.cs`.
+- [ ] T034 [US4] Implement Project item addition and exact Status option updates in `tools/Certus.BacklogImporter/GitHub/ProjectOperations.cs`.
+- [ ] T035 [US4] Implement official Epic-to-Feature Sub-issues operations using parent Issue number and child REST database ID in `tools/Certus.BacklogImporter/GitHub/SubIssueOperations.cs`, citing `data-model.md: GitHubIssue.NodeId`, `GitHubIssue.DatabaseId`, `GitHubIssue.RestIssueId`, `GitHubIssue.Number`, and `ImporterOperationMetadata.parent_relationship`.
+- [ ] T036 [US4] Implement a null-priority path that leaves native Priority unset and records independent metadata in `tools/Certus.BacklogImporter/GitHub/NativeFieldOperations.cs`.
+- [ ] T037 [US4] Implement changed-YAML-versus-existing-GitHub difference reporting without rewriting manual content in `tools/Certus.BacklogImporter/Discovery/ConflictClassifier.cs`.
+- [ ] T038 [US4] Implement parent-only `SKIPPED` classification in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`: skip a Feature only when its required parent Epic is invalid, unavailable, or failed; never skip it because the Feature itself or an ordinary dependency is invalid or failed.
 
-**Checkpoint**: US4 validation/preflight and GitHub field/relationship mapping are complete.
+**Checkpoint**: US4 preflight and mutation capabilities are testable and complete before Apply.
+
+---
+
+## Phase 5: User Story 2 - Apply the Backlog with Explicit Confirmation (Priority: P1)
+
+**Goal**: Apply only an accepted plan, in Epic-first order, with independent-item failure isolation and parent-only skip semantics.
+
+**Independent Test**: Reject and accept interactive confirmation; verify rejection performs no writes, Epics precede Features, invalid/unavailable/failed parent Epics skip their Features, an invalid Feature affects no other Feature, and ordinary dependency failures do not skip items.
+
+### Tests for User Story 2
+
+- [ ] T039 [P] [US2] Write confirmation tests that reject EOF and every response except the documented affirmative response in `tests/Certus.BacklogImporter.Tests/Import/ApplyConfirmationTests.cs`.
+- [ ] T040 [P] [US2] Write Epic-before-Feature and independent-failure ordering tests in `tests/Certus.BacklogImporter.Tests/Import/ImportOrderingTests.cs`.
+- [ ] T041 [P] [US2] Write terminal-report and apply exit-code tests in `tests/Certus.BacklogImporter.Tests/Reporting/TerminalReportTests.cs`.
+
+### Implementation for User Story 2
+
+- [ ] T042 [US2] Implement explicit confirmation prompting with no non-interactive bypass in `tools/Certus.BacklogImporter/Import/ApplyCommand.cs`.
+- [ ] T043 [US2] Implement Epic-first, parent-aware import ordering in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
+- [ ] T044 [US2] Implement creation and independent-operation processing for valid items using the mutation boundaries from T029-T030.
+- [ ] T045 [US2] Implement independent item failure handling and parent-only `SKIPPED` Feature handling in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
+- [ ] T046 [US2] Wire `apply` exit codes 0, 1, 2, 3, and 4 in `tools/Certus.BacklogImporter/Program.cs` according to `specs/004-backlog-importer/contracts/importer-cli.md`.
+- [ ] T047 [US2] Emit every item exactly once with a terminal `CREATE`, `ALREADY_IMPORTED`, `RESUME`, `SKIPPED`, `CONFLICT`, or `INVALID` result in `tools/Certus.BacklogImporter/Reporting/ImportReport.cs`.
+
+**Checkpoint**: US2 Apply requires explicit confirmation and processes valid items safely in the required order.
+
+---
+
+## Phase 6: User Story 3 - Recover and Remain Idempotent (Priority: P1)
+
+**Goal**: Reuse exact-marker Issues and resume only demonstrably safe incomplete operations.
+
+**Independent Test**: Repeat Apply after full, partial, mapped-mismatch, deleted-mapped, metadata-malformed, or metadata-ambiguous outcomes and verify duplicate/resume/conflict behavior.
+
+### Tests for User Story 3
+
+- [ ] T048 [P] [US3] Write rerun, duplicate-marker, mapped-marker-mismatch, and deleted-mapped-Issue tests in `tests/Certus.BacklogImporter.Tests/Discovery/IdempotencyTests.cs`.
+- [ ] T049 [P] [US3] Write independent Issue Type/Priority metadata recovery tests in `tests/Certus.BacklogImporter.Tests/Import/OperationRecoveryTests.cs`.
+- [ ] T050 [P] [US3] Write YAML Issue-number persistence tests for comments, ordering, line endings, quotes, aliases, duplicate keys, and atomic sibling replacement in `tests/Certus.BacklogImporter.Tests/Import/YamlPersistenceTests.cs`.
+- [ ] T051 [P] [US3] Write manual-content and metadata-conflict preservation tests in `tests/Certus.BacklogImporter.Tests/Discovery/ConflictTests.cs`.
+
+### Implementation for User Story 3
+
+- [ ] T052 [US3] Implement atomic source-preserving `github.issue_number` replacement in `tools/Certus.BacklogImporter/YAML/BacklogWriter.cs`, citing `data-model.md: BacklogItem.GitHub.IssueNumber` and rejecting unsupported scalar representations.
+- [ ] T053 [US3] Implement immediate Issue-number persistence after confirmed creation in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
+- [ ] T054 [US3] Implement metadata block parsing and per-operation updates for `issue_created`, `issue_type`, `native_priority`, `project_membership`, `project_status`, and `parent_relationship` in `tools/Certus.BacklogImporter/Discovery/ImporterMetadata.cs`.
+- [ ] T055 [US3] Implement live-state checks and safe resume/conflict decisions for pending native-field operations in `tools/Certus.BacklogImporter/Import/OperationRecovery.cs`.
+- [ ] T056 [US3] Preserve existing titles, descriptions, body text outside the metadata block, and completed operations across reruns in `tools/Certus.BacklogImporter/Import/ImportOrchestrator.cs`.
+- [ ] T057 [US3] Report ambiguous mapped Issues, malformed metadata, and unsafe overwrites as `CONFLICT` in `tools/Certus.BacklogImporter/Discovery/ConflictClassifier.cs`.
+
+**Checkpoint**: US3 reruns reuse exact identities and only complete or safely resume incomplete operations.
 
 ---
 
@@ -155,12 +158,12 @@
 
 **Purpose**: Finish documentation, usability, and release validation.
 
-- [ ] T055 [P] Add importer usage and permissions documentation to `tools/Certus.BacklogImporter/README.md`.
-- [ ] T056 [P] Add or update solution/build documentation for importer restore/build/test commands in `README.md` and `specs/004-backlog-importer/quickstart.md`.
-- [ ] T057 Run formatting and analyzers for `tools/Certus.BacklogImporter/` and `tests/Certus.BacklogImporter.Tests/`.
-- [ ] T058 Run `dotnet build tools/Certus.BacklogImporter/Certus.BacklogImporter.csproj` and `dotnet test tests/Certus.BacklogImporter.Tests/`.
-- [ ] T059 Execute preview and apply validation scenarios from `specs/004-backlog-importer/quickstart.md`, including no-write preview and rejected confirmation.
-- [ ] T060 Verify generated terminal reports, exit codes, and every backlog item classification against `specs/004-backlog-importer/contracts/importer-cli.md`.
+- [ ] T058 [P] Add importer usage and permissions documentation to `tools/Certus.BacklogImporter/README.md`.
+- [ ] T059 [P] Add or update solution/build documentation for importer restore/build/test commands in `README.md` and `specs/004-backlog-importer/quickstart.md`.
+- [ ] T060 Run formatting and analyzers for `tools/Certus.BacklogImporter/` and `tests/Certus.BacklogImporter.Tests/`.
+- [ ] T061 Run `dotnet build tools/Certus.BacklogImporter/Certus.BacklogImporter.csproj` and `dotnet test tests/Certus.BacklogImporter.Tests/`.
+- [ ] T062 Execute Preview and Apply validation scenarios from `specs/004-backlog-importer/quickstart.md`, including no-write Preview and rejected confirmation.
+- [ ] T063 Verify generated terminal reports, exit codes, and every backlog item classification against `specs/004-backlog-importer/contracts/importer-cli.md`.
 
 ---
 
@@ -169,64 +172,63 @@
 ### Phase Dependencies
 
 - **Setup (Phase 1)**: No dependencies; can start immediately.
-- **Foundational (Phase 2)**: Depends on Setup completion and blocks every user story.
-- **User Story 1 (Phase 3)**: Depends on Foundational; supplies the MVP preview.
-- **User Story 2 (Phase 4)**: Depends on Foundational and shares preview planning from US1.
-- **User Story 3 (Phase 5)**: Depends on Foundational plus apply orchestration; can be developed after US2 planning.
-- **User Story 4 (Phase 6)**: Depends on Foundational; provides environment and field implementation used by US1-US3.
+- **Foundational (Phase 2)**: Depends on Setup completion and blocks all user stories.
+- **User Story 1 Preview (Phase 3)**: Depends on Foundational, including the read-only GitHub client and read discovery capabilities.
+- **User Story 4 Environment and Mapping (Phase 4)**: Depends on Foundational and Preview; completes preflight and mutation capabilities required before Apply.
+- **User Story 2 Apply (Phase 5)**: Depends on US1 Preview planning and the completed US4 preflight/mutation capabilities.
+- **User Story 3 Recovery (Phase 6)**: Depends on US1 discovery, US4 mutation/recovery boundaries, and US2 Apply orchestration.
 - **Polish (Phase 7)**: Depends on all selected stories being complete.
 
 ### User Story Dependencies
 
-- **US1**: No dependency on US2-US4 implementation; uses the foundational parser/discovery/preflight boundaries.
-- **US2**: Requires US1 planning output and US4 GitHub operations.
-- **US3**: Requires US2 orchestration and US1 exact discovery.
-- **US4**: Independently testable after Foundational, but its preflight and field operations are consumed by US2 and US3.
+- **US1**: Uses foundational read-only GitHub access for repository, Issue, Project, field, and environment reads.
+- **US4**: Builds tested mutation capabilities and preflight on the read-only client established in Foundational.
+- **US2**: Cannot start until US1 supplies the plan shape and US4 supplies tested preflight and mutation operations.
+- **US3**: Requires exact discovery, Apply orchestration, mutation operations, metadata parsing, and YAML persistence.
 
 ### Within Each User Story
 
-- Tests are written before implementation and must fail for the intended missing behavior.
+- Tests are written and scheduled before implementation for every capability.
 - Models and boundaries precede services.
-- Discovery/parsing precedes preview.
-- Preflight precedes the first apply mutation.
-- Core import operations precede recovery and reporting integration.
+- Discovery and parsing precede Preview.
+- US4 preflight precedes the first Apply mutation.
+- Core import operations precede recovery integration.
 
 ## Parallel Opportunities
 
-- Setup project, test-project, solution, and folder tasks marked `[P]` can run in parallel.
-- Foundational model, parser, validator, metadata, and boundary tasks marked `[P]` can run independently before integration.
-- US1, US2, US3, and US4 test tasks within each phase are parallelizable because they target separate test files.
-- [P] implementation tasks in different source files can proceed in parallel once shared interfaces exist.
-- Different user stories can proceed in parallel after Foundational if their test and source file ownership is coordinated.
+- T002 and T004 are independent after T001 establishes the source layout? T002 and T004 can run in parallel; T003 depends on T001 and T002.
+- Foundational model, YAML, marker, read-client, and reporting tests and implementation tasks are parallelizable only when different files and shared interfaces are already available.
+- US1 tests T019-T021 can run in parallel.
+- US4 tests T026-T028 can run in parallel, but all precede T029-T038.
+- US2 tests T039-T041 can run in parallel, but all precede T042-T047.
+- US3 tests T048-T051 can run in parallel, but all precede T052-T057.
+- Polish documentation tasks T058-T059 can run in parallel.
 
 ## Parallel Example: User Story 1
 
 ```bash
 # Write independent US1 test files together:
-T016 PreviewTests.cs
-T017 DiscoveryTests.cs
-T018 CliContractTests.cs
+T019 PreviewTests.cs
+T020 DiscoveryTests.cs
+T021 CliContractTests.cs
 
-# After shared foundations exist, implement separate US1 files:
-T019 BacklogDiscovery.cs
-T020 PreviewPlanner.cs
-T021 and T022 then integrate Program.cs and reporting
+# Then implement discovery and Preview sequentially after the tests:
+T022 BacklogDiscovery.cs
+T023 PreviewPlanner.cs
+T024 Program.cs
+T025 Preview mutation-safety verification
 ```
 
-## Parallel Example: User Story 3
+## Parallel Example: User Story 4
 
 ```bash
-# Write independent recovery test files together:
-T032 IdempotencyTests.cs
-T033 OperationRecoveryTests.cs
-T034 YamlPersistenceTests.cs
-T035 ConflictTests.cs
+# Write independent US4 test files together:
+T026 PreflightTests.cs
+T027 FieldRelationshipTests.cs
+T028 ParentDependencyTests.cs
 
-# Implement separate persistence, recovery, and conflict source files:
-T036 BacklogWriter.cs
-T038 ImporterMetadata.cs
-T039 OperationRecovery.cs
-T041 ConflictClassifier.cs
+# Then implement boundaries and tested capabilities:
+T029-T038 in dependency order
 ```
 
 ---
@@ -236,16 +238,16 @@ T041 ConflictClassifier.cs
 ### MVP First (User Story 1 Only)
 
 1. Complete Phase 1: Setup.
-2. Complete Phase 2: Foundational.
-3. Complete Phase 3: User Story 1 preview.
-4. **STOP and VALIDATE**: Run preview tests and confirm no GitHub/YAML mutation.
-5. Deploy/demo preview only if ready.
+2. Complete Phase 2: Foundational, including read-only GitHub access.
+3. Complete Phase 3: User Story 1 Preview.
+4. **STOP and VALIDATE**: Run Preview tests and confirm no GitHub/YAML mutation.
+5. Deploy/demo Preview only if ready.
 
 ### Incremental Delivery
 
 1. Complete Setup and Foundational.
-2. Add US1 Preview.
-3. Add US4 Validation and GitHub prerequisites.
+2. Add US1 Preview with foundational read-only GitHub access.
+3. Add US4 GitHub Environment and Mapping, including tested preflight and mutation capabilities.
 4. Add US2 Confirmed Apply.
 5. Add US3 Recovery and Idempotency.
 6. Finish cross-cutting reporting and polish.
@@ -253,15 +255,17 @@ T041 ConflictClassifier.cs
 ### Parallel Team Strategy
 
 1. One workstream completes Setup and Foundational.
-2. After Foundational: Developer A owns US1 preview; Developer B owns US4 validation/preflight/field operations; Developer C owns US2 apply orchestration.
-3. US3 recovery begins after exact discovery and apply orchestration stabilize.
-4. Polish only after the selected stories pass their independent test criteria.
+2. After Foundational: Developer A owns US1 Preview, while another workstream reviews and completes read-only GitHub integration tests.
+3. After US1: Developer B completes US4 preflight and mutation capabilities.
+4. Only after US4 is complete: Developer C implements US2 Apply.
+5. Developer C or another workstream completes US3 Recovery after Apply and US4 stabilize.
+6. Polish begins after selected stories pass their independent test criteria.
 
 ---
 
 ## Notes
 
-- [P] tasks = different files and no dependency on incomplete tasks in the same phase.
+- [P] tasks = different files and no dependencies on incomplete tasks in the same phase.
 - [US1], [US2], [US3], and [US4] labels appear only in user-story phases.
 - Each task includes an exact file path.
 - Canonical field constraints cite `data-model.md` and exact `Entity.field` names in implementation tasks.
