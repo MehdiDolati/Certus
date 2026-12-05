@@ -1,10 +1,10 @@
 # Certus Project Management Model
 
 **Status:** Accepted — Initial Design  
-**Version:** 1.0  
-**Last Updated:** 2026-12-02  
+**Version:** 1.1
+**Last Updated:** 2026-12-05
 **Scope:** Product and project management workflow for Certus  
-**Implementation Status:** Design agreed; GitHub configuration pending
+**Implementation Status:** Initial work-item model and GitHub templates/configuration are documented; backlog automation and agent orchestration are deferred
 
 ---
 
@@ -36,6 +36,11 @@ Each tool has a distinct responsibility.
 | Spec-Kit | Feature specifications, implementation plans, and engineering tasks |
 | Git Repository | Source of truth for code, documentation, and technical decisions |
 
+For Certus planning, GitHub is the source of truth for the product backlog.
+The maintained backlog structure is Epic → Feature. Tasks are generated and
+managed through Spec Kit after a Feature is selected; they are not normally
+created in advance in the product backlog.
+
 ### 2.1 Relationship Between GitHub Issues and Spec-Kit
 
 GitHub Issues and Spec-Kit serve different purposes.
@@ -64,6 +69,25 @@ Possible future Agent execution states include:
 - Completed
 
 The Agent execution model and its integration with GitHub Projects are deferred.
+
+### 2.3 Manual Feature Orchestration
+
+Feature selection and Spec Kit execution begin through an explicit human
+command. The intended future workflow is:
+
+1. A selector identifies the highest-priority eligible Feature from the GitHub
+   backlog and gathers product scope, dependencies, and relevant repository
+   context.
+2. The selector initiates Spec Kit Specify for that Feature.
+3. The workflow stops for human review and approval of `spec.md`.
+4. Only after approval does it generate `plan.md`, again stopping for human
+   review and approval before implementation proceeds.
+5. Tasks are generated from the approved specification and plan. They provide
+   execution detail and are not pre-existing product backlog items.
+
+This is an intended future workflow. It is not currently implemented by a
+backlog selector or automated orchestration system. GitHub Issue Status and
+Agent execution states remain conceptually separate.
 
 ## 3. Work Item Model
 
@@ -99,13 +123,17 @@ Each Issue Type has its own description and can have specific Issue Fields displ
 
 The primary Work Item hierarchy is:
 
-**Epic → Feature → Task**
+**Epic → Feature**
+
+Tasks are execution-level work created by Spec Kit after a selected Feature
+enters the engineering workflow. They are not normally maintained as
+pre-defined product backlog items.
 
 Rules:
 
 - An Epic may initially contain only one Feature.
 - A Feature must represent an independently recognizable and evaluable product capability.
-- A Feature may exist independently without belonging to an Epic.
+- A Feature normally belongs to an Epic.
 - Not every Spec-Kit task needs to become a GitHub Issue.
 - Bug, Chore, and Spike are Work Item types, not additional hierarchy levels.
 - These items may exist independently or be associated with a relevant Epic or Feature.
@@ -435,6 +463,26 @@ Characteristics:
 - Prioritization based on product value and strategic importance.
 - Work can remain in Backlog until sufficiently understood.
 
+The product backlog is maintained at Epic and Feature levels. The canonical
+planning candidates are recorded in
+[`docs/backlog/certus-backlog.yaml`](../backlog/certus-backlog.yaml).
+
+Backlog schema semantics:
+
+- Stable IDs such as `E1` and `E1.1` identify an Epic or Feature.
+- `parent` identifies the Epic that owns a Feature.
+- `dependencies` lists actual Feature prerequisites. It does not imply that a
+  Feature depends on every item in an Epic.
+- Epic-level dependencies are informational and are not consumed by the
+  GitHub importer or Feature selector.
+- `priority: null` means that the importer leaves the GitHub Priority field
+  unset instead of assigning a default priority.
+- `scope` distinguishes `mandatory-release-1`, `high-priority-non-gating`,
+  and `later-release` work. A high-priority optional capability is not a
+  Release 1 completion gate.
+- `github.issue_number` starts as `null` and is populated only after successful
+  GitHub issue creation.
+
 ### 10.2 Roadmap
 
 Contains selected Epics and Features with meaningful Target Dates.
@@ -549,21 +597,14 @@ These decisions may be revisited when actual usage demonstrates a need.
 
 ## 14. Implementation Status and Next Steps
 
-The management model has been agreed, but the GitHub Project configuration is not yet considered complete.
+The management model and GitHub Issue templates/configuration are accepted
+documentation. Backlog import automation, automatic issue synchronization,
+manual or automated Feature selection, and Agent orchestration are not
+currently implemented.
 
-Implementation should proceed incrementally:
-
-1. Finalize the six Issue Templates.
-2. Validate the Work Item hierarchy and required metadata.
-3. Define the initial Label set.
-4. Configure the GitHub Project fields.
-5. Configure the two-week Iteration cadence.
-6. Create the initial Project views.
-7. Define the relationship between Feature Issues and Spec-Kit artifacts.
-8. Test the workflow with a small number of real Work Items.
-9. Revisit deferred decisions only when justified by experience.
-
-The existing GitHub Project and its existing Issues should not be modified or deleted as part of this design phase without an explicit decision.
+Future implementation should proceed incrementally and should be validated
+through real work. Existing GitHub Projects and Issues must not be modified or
+deleted as an inferred consequence of documentation changes.
 
 ## 15. Change Management
 
