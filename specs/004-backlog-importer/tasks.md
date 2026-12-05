@@ -142,8 +142,8 @@
 - [ ] T051 [P] [US3] Write rerun, duplicate-marker, mapped-marker-mismatch, and deleted-mapped-Issue tests in `tests/Certus.BacklogImporter.Tests/Discovery/IdempotencyTests.cs`.
 - [ ] T052 [P] [US3] Write independent Issue Type/Priority metadata recovery tests in `tests/Certus.BacklogImporter.Tests/Import/OperationRecoveryTests.cs`.
 - [ ] T053 [P] [US3] Write YAML Issue-number persistence tests for comments, ordering, line endings, quotes, aliases, duplicate keys, and atomic sibling replacement in `tests/Certus.BacklogImporter.Tests/Import/YamlPersistenceTests.cs`.
-- [ ] T054 [P] [US3] Write immediate Issue-number persistence tests in `tests/Certus.BacklogImporter.Tests/Import/YamlPersistenceTests.cs` verifying that a successful GitHub Issue creation persists the number immediately and that failed Issue creation persists no number.
-- [ ] T055 [P] [US3] Write rerun content-preservation tests in `tests/Certus.BacklogImporter.Tests/Discovery/ConflictTests.cs` verifying that existing Issue titles, descriptions, manually edited body content outside the metadata block, and completed operations remain unchanged during reruns.
+- [ ] T054 [P] [US3] Write immediate Issue-number persistence tests in `tests/Certus.BacklogImporter.Tests/Import/ImportOrchestratorTests.cs` verifying that a successful GitHub Issue creation persists the number immediately and that failed Issue creation persists no number.
+- [ ] T055 [P] [US3] Write rerun content-preservation tests in `tests/Certus.BacklogImporter.Tests/Import/ImportOrchestratorTests.cs` verifying that existing Issue titles, descriptions, manually edited body content outside the metadata block, and completed operations remain unchanged during reruns.
 
 ### Implementation for User Story 3
 
