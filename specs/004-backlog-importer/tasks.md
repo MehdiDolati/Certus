@@ -42,7 +42,7 @@
 - [ ] T012 [P] Write failing marker and importer-metadata parser tests in `tests/Certus.BacklogImporter.Tests/Discovery/MarkerMetadataTests.cs`.
 - [ ] T013 Implement exact marker formatting/discovery and delimited importer metadata parsing/updating in `tools/Certus.BacklogImporter/Discovery/StableIdentityMarker.cs` and `tools/Certus.BacklogImporter/Discovery/ImporterMetadata.cs`.
 - [ ] T014 [P] Write failing tests for the read-only GitHub boundary and environment discovery in `tests/Certus.BacklogImporter.Tests/GitHub/ReadClientTests.cs`.
-- [ ] T015 Define read-only GitHub interfaces in `tools/Certus.BacklogImporter/GitHub/IGitHubReadClient.cs`, covering authenticated identity, repository access, Issue lookup/search, Project and field discovery, native Issue Type discovery, native Priority discovery, and Sub-issues state reads.
+- [X] T015 Define read-only GitHub interfaces in `tools/Certus.BacklogImporter/GitHub/IGitHubReadClient.cs`, covering authenticated identity, repository access, Issue lookup/search, Project and field discovery, native Issue Type discovery, native Priority discovery, and Sub-issues state reads.
 - [ ] T016 Implement the read-only `gh api` client in `tools/Certus.BacklogImporter/GitHub/GitHubReadClient.cs`, using REST and GraphQL only for read operations required by Preview and preflight.
 - [ ] T017 [P] Write failing foundational terminal-report tests in `tests/Certus.BacklogImporter.Tests/Reporting/TerminalReportTests.cs` for the report model and rendering of all six classifications, counts, failure causes, and Issue links.
 - [ ] T018 Implement the terminal report model and renderer in `tools/Certus.BacklogImporter/Reporting/ImportReport.cs`.
