@@ -9,7 +9,7 @@ using MudBlazor.Services;
 
 namespace Certus.ComponentTests.Research;
 
-public class ResearchQuestionCreateTests : TestContext
+public class ResearchQuestionCreateTests : BunitTestContext
 {
     [Fact]
     public void ResearchQuestionCreate_ValidQuestion_Should_ShowSuccessAndSavedRecord()
@@ -22,7 +22,7 @@ public class ResearchQuestionCreateTests : TestContext
             .ReturnsAsync((IReadOnlyList<ResearchQuestionDto>)new[] { saved });
         service.Setup(instance => instance.CreateAsync(text)).ReturnsAsync(saved);
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchQuestions>();
+        var cut = Render<Certus.Dashboard.Components.Pages.ResearchQuestions>();
         cut.Find("textarea").Input(text);
         cut.FindAll("button").Single(button => button.TextContent.Contains("Save question")).Click();
 
@@ -43,7 +43,7 @@ public class ResearchQuestionCreateTests : TestContext
             .ReturnsAsync((IReadOnlyList<ResearchQuestionDto>)new[] { saved });
         service.Setup(instance => instance.CreateAsync(text)).ReturnsAsync(saved);
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchQuestions>();
+        var cut = Render<Certus.Dashboard.Components.Pages.ResearchQuestions>();
         cut.Find("textarea").Input(text);
         cut.FindAll("button").Single(button => button.TextContent.Contains("Save question")).Click();
 
@@ -56,7 +56,7 @@ public class ResearchQuestionCreateTests : TestContext
     public void ResearchQuestionCreate_EmptyOrWhitespace_Should_RequireQuestion(string text)
     {
         var service = ConfigureService();
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchQuestions>();
+        var cut = Render<Certus.Dashboard.Components.Pages.ResearchQuestions>();
         cut.Find("textarea").Input(text);
         cut.FindAll("button").Single(button => button.TextContent.Contains("Save question")).Click();
 
@@ -70,7 +70,7 @@ public class ResearchQuestionCreateTests : TestContext
         var service = ConfigureService();
         service.Setup(instance => instance.CreateAsync("A valid question?"))
             .ThrowsAsync(new ResearchQuestionPersistenceException("save failed", new InvalidOperationException()));
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchQuestions>();
+        var cut = Render<Certus.Dashboard.Components.Pages.ResearchQuestions>();
         cut.Find("textarea").Input("A valid question?");
         cut.FindAll("button").Single(button => button.TextContent.Contains("Save question")).Click();
 

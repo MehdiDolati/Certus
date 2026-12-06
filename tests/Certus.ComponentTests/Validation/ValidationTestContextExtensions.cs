@@ -29,7 +29,7 @@ internal static class ValidationTestContextExtensions
     // render without error. Registers the supplied service (and optional
     // navigation manager) into DI, then returns the mock for further setup.
     public static Mock<IValidationWebService> ConfigureValidation(
-        this TestContext ctx,
+        this BunitContext ctx,
         Mock<IValidationWebService>? service = null,
         NavigationManager? navigation = null)
     {
@@ -43,7 +43,7 @@ internal static class ValidationTestContextExtensions
         }
 
         ctx.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
-        ctx.RenderComponent<MudBlazor.MudPopoverProvider>();
+        ctx.Render<MudBlazor.MudPopoverProvider>();
 
         return service;
     }

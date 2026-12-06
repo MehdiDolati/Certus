@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -19,8 +20,8 @@ namespace Certus.ComponentTests.Validation;
 //
 // NB: bUnit forbids registering services after the first render, so each test
 // registers its services exactly once (before any RenderComponent call) and then
-// renders whatever pages it needs against that single TestContext.
-public class ValidationPagesTests : TestContext
+// renders whatever pages it needs against that single BunitContext.
+public class ValidationPagesTests : BunitTestContext
 {
     // Register MudBlazor + a validation service mock once, then render the shared
     // MudPopoverProvider. Submit/Compare pages issue no service calls on first
@@ -39,7 +40,7 @@ public class ValidationPagesTests : TestContext
         Services.AddMudServices();
         Services.AddSingleton(service.Object);
         JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
-        RenderComponent<MudBlazor.MudPopoverProvider>();
+        Render<MudBlazor.MudPopoverProvider>();
     }
 
     [Fact]
@@ -56,9 +57,9 @@ public class ValidationPagesTests : TestContext
         Services.AddMudServices();
         Services.AddSingleton(service.Object);
         JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
-        RenderComponent<MudBlazor.MudPopoverProvider>();
+        Render<MudBlazor.MudPopoverProvider>();
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
+        var cut = Render<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
             p => p.Add(x => x.RunId, ValidationTestContextExtensions.Id().Value));
 
         cut.FindComponents<MudSkeleton>().Should().NotBeEmpty();
@@ -70,11 +71,11 @@ public class ValidationPagesTests : TestContext
         // AC-015 / NFR-002 / G-2: no <h1>, no light elevated MudPaper surfaces.
         ConfigureOnce(out var id);
 
-        var pages = new IRenderedFragment[]
+        var pages = new IRenderedComponent<IComponent>[]
         {
-            RenderComponent<Certus.Dashboard.Components.Pages.ValidationSubmit>(),
-            RenderComponent<Certus.Dashboard.Components.Pages.ValidationCompare>(),
-            RenderComponent<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
+            Render<Certus.Dashboard.Components.Pages.ValidationSubmit>(),
+            Render<Certus.Dashboard.Components.Pages.ValidationCompare>(),
+            Render<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
                 p => p.Add(x => x.RunId, id.Value)),
         };
 
@@ -94,15 +95,15 @@ public class ValidationPagesTests : TestContext
         // (structural parity), not one-off lookalike markup.
         ConfigureOnce(out var id);
 
-        var submit = RenderComponent<Certus.Dashboard.Components.Pages.ValidationSubmit>();
+        var submit = Render<Certus.Dashboard.Components.Pages.ValidationSubmit>();
         submit.FindComponents<DashShared.PageHeader>().Should().ContainSingle();
         submit.FindComponents<DashShared.DashboardCard>().Should().ContainSingle();
 
-        var compare = RenderComponent<Certus.Dashboard.Components.Pages.ValidationCompare>();
+        var compare = Render<Certus.Dashboard.Components.Pages.ValidationCompare>();
         compare.FindComponents<DashShared.PageHeader>().Should().ContainSingle();
         compare.FindComponents<DashShared.DashboardCard>().Should().ContainSingle();
 
-        var runDetail = RenderComponent<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
+        var runDetail = Render<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
             p => p.Add(x => x.RunId, id.Value));
         runDetail.FindComponents<DashShared.PageHeader>().Should().ContainSingle();
         runDetail.FindComponents<DashShared.DashboardCard>().Should().NotBeEmpty();

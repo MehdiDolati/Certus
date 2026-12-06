@@ -9,7 +9,7 @@ using MudBlazor.Services;
 
 namespace Certus.ComponentTests.Research;
 
-public class ResearchConversationTests : TestContext
+public class ResearchConversationTests : BunitTestContext
 {
     [Fact]
     public void ResearchConversationDetail_NewConversation_Should_ShowForexAndDisclosureBeforeSubmission()
@@ -27,7 +27,7 @@ public class ResearchConversationTests : TestContext
         Services.AddSingleton(new Mock<IResearchSharedContextProcessor>().Object);
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchConversationDetail>(parameters =>
+        var cut = Render<Certus.Dashboard.Components.Pages.ResearchConversationDetail>(parameters =>
             parameters.Add(page => page.Id, conversation.Id));
 
         cut.Markup.Should().Contain("Forex");
@@ -51,7 +51,7 @@ public class ResearchConversationTests : TestContext
         Services.AddSingleton(new Mock<IResearchSharedContextProcessor>().Object);
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchConversationDetail>(parameters =>
+        var cut = Render<Certus.Dashboard.Components.Pages.ResearchConversationDetail>(parameters =>
             parameters.Add(page => page.Id, Guid.NewGuid()));
 
         cut.Markup.Should().Contain("could not be loaded");

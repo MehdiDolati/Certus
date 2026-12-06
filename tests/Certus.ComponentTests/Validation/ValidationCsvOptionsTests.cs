@@ -16,7 +16,7 @@ namespace Certus.ComponentTests.Validation;
 // ("Required header 'date' was not found") while the CLI — which defaults to
 // headerless — validated the same file. Both pages now default to headerless
 // with delimiter auto-detection (CLI parity) and expose the header-row option.
-public class ValidationCsvOptionsTests : TestContext
+public class ValidationCsvOptionsTests : BunitTestContext
 {
     private static InputFileContent HeaderlessMt4Csv() =>
         InputFileContent.CreateFromText(
@@ -44,7 +44,7 @@ public class ValidationCsvOptionsTests : TestContext
         var service = CapturingService(out var capture);
         this.ConfigureValidation(service);
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationSubmit>();
+        var cut = Render<Certus.Dashboard.Components.Pages.ValidationSubmit>();
         cut.FindComponent<InputFile>().UploadFiles(HeaderlessMt4Csv());
         cut.FindAll("button").Single(b => b.TextContent.Contains("Validate")).Click();
 
@@ -64,7 +64,7 @@ public class ValidationCsvOptionsTests : TestContext
         var service = CapturingService(out var capture);
         this.ConfigureValidation(service);
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationSubmit>();
+        var cut = Render<Certus.Dashboard.Components.Pages.ValidationSubmit>();
         cut.FindComponent<InputFile>().UploadFiles(HeaderlessMt4Csv());
 
         // Opt in for datasets that do carry a header row by toggling the
@@ -87,7 +87,7 @@ public class ValidationCsvOptionsTests : TestContext
         var service = CapturingService(out var capture);
         this.ConfigureValidation(service);
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationCompare>();
+        var cut = Render<Certus.Dashboard.Components.Pages.ValidationCompare>();
         cut.FindComponent<InputFile>().UploadFiles(HeaderlessMt4Csv());
 
         // Fill the two required MudTextFields: benchmark name, instrument.

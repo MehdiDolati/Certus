@@ -12,7 +12,7 @@ namespace Certus.ComponentTests.Navigation;
 // entry that reaches /validation, is styled like the other sections, and stays
 // highlighted across the whole /validation section. No run-history route/entry
 // is added (AC-001, AC-002, AC-018; contracts/navigation.md).
-public class NavigationTests : TestContext
+public class NavigationTests : BunitTestContext
 {
     public NavigationTests()
     {
@@ -26,7 +26,7 @@ public class NavigationTests : TestContext
     [Fact]
     public void Navigation_HasDataValidationEntry_Should_Render_And_Navigate()
     {
-        var cut = RenderComponent<Certus.Dashboard.Components.Layout.NavMenu>();
+        var cut = Render<Certus.Dashboard.Components.Layout.NavMenu>();
 
         // AC-001: exactly one "Data Validation" nav link pointing at /validation.
         var validationLinks = cut.FindAll("a.mud-nav-link")
@@ -53,10 +53,10 @@ public class NavigationTests : TestContext
     [InlineData("/validation/compare")]
     public void Navigation_Entry_Is_Active_Across_The_Section(string route)
     {
-        var nav = Services.GetRequiredService<FakeNavigationManager>();
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
         nav.NavigateTo(route);
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Layout.NavMenu>();
+        var cut = Render<Certus.Dashboard.Components.Layout.NavMenu>();
 
         // AC-002 / FR-002b: prefix match keeps the entry highlighted anywhere in
         // the /validation section (MudBlazor marks the active link with "active").
@@ -68,10 +68,10 @@ public class NavigationTests : TestContext
     [Fact]
     public void Navigation_Entry_Is_Active_On_Run_Detail()
     {
-        var nav = Services.GetRequiredService<FakeNavigationManager>();
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
         nav.NavigateTo(RunDetailRoute);
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Layout.NavMenu>();
+        var cut = Render<Certus.Dashboard.Components.Layout.NavMenu>();
 
         var dataValidation = cut.FindAll("a.mud-nav-link")
             .Single(a => a.TextContent.Contains("Data Validation"));
@@ -81,7 +81,7 @@ public class NavigationTests : TestContext
     [Fact]
     public void Navigation_RunDetail_No_History_Route_Added()
     {
-        var cut = RenderComponent<Certus.Dashboard.Components.Layout.NavMenu>();
+        var cut = Render<Certus.Dashboard.Components.Layout.NavMenu>();
         var links = cut.FindAll("a.mud-nav-link");
 
         // INV-N1: no second, top-level compare nav entry.

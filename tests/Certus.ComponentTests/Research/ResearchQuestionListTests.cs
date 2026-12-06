@@ -9,7 +9,7 @@ using MudBlazor.Services;
 
 namespace Certus.ComponentTests.Research;
 
-public class ResearchQuestionListTests : TestContext
+public class ResearchQuestionListTests : BunitTestContext
 {
     [Fact]
     public void ResearchQuestionList_WithSavedQuestions_Should_ShowReadableItems()
@@ -18,7 +18,7 @@ public class ResearchQuestionListTests : TestContext
         var second = Question("Second saved question");
         var service = ConfigureService(new[] { first, second });
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchQuestions>();
+        var cut = Render<Certus.Dashboard.Components.Pages.ResearchQuestions>();
 
         cut.FindAll(".question-list-item").Should().HaveCount(2);
         cut.FindAll(".question-list-item a").Select(anchor => anchor.GetAttribute("href"))
@@ -31,7 +31,7 @@ public class ResearchQuestionListTests : TestContext
     {
         ConfigureService(Array.Empty<ResearchQuestionDto>());
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchQuestions>();
+        var cut = Render<Certus.Dashboard.Components.Pages.ResearchQuestions>();
 
         cut.Markup.Should().Contain("No research questions yet");
         cut.Markup.Should().Contain("record your first question");
@@ -44,7 +44,7 @@ public class ResearchQuestionListTests : TestContext
         var oldest = Question("Oldest question", DateTime.UtcNow.AddDays(-1));
         ConfigureService(new[] { newest, oldest });
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchQuestions>();
+        var cut = Render<Certus.Dashboard.Components.Pages.ResearchQuestions>();
 
         cut.FindAll(".question-list-item a").Select(anchor => anchor.TextContent.Trim())
             .Should().ContainInOrder("Newest question", "Oldest question");
@@ -60,7 +60,7 @@ public class ResearchQuestionListTests : TestContext
         Services.AddSingleton(service.Object);
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchQuestions>();
+        var cut = Render<Certus.Dashboard.Components.Pages.ResearchQuestions>();
 
         cut.Markup.Should().Contain("Research questions could not be loaded.");
         cut.Markup.Should().NotContain("No research questions yet");
