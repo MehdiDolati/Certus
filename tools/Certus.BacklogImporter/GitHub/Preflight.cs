@@ -6,7 +6,11 @@ public sealed record PreflightResult(bool Success, IReadOnlyList<string> Errors,
 
 public static class Preflight
 {
-    public static PreflightResult Validate(GitHubEnvironment? environment, bool authenticated, bool repositoryAccessible)
+    public static PreflightResult Validate(
+        GitHubEnvironment? environment,
+        bool authenticated,
+        bool repositoryAccessible,
+        GitHubReadCapabilities? capabilities = null)
     {
         var errors = new List<string>();
         if (!authenticated)
@@ -40,6 +44,24 @@ public static class Preflight
             if (environment.Status.Options.Count == 0)
             {
                 errors.Add("Project Status options are unavailable.");
+            }
+        }
+        if (capabilities is not null)
+        {
+            if (capabilities.RepositoryCapabilities.Any(capability =>
+                capability.State == AvailabilityState.Unavailable))
+            {
+                errors.Add("Repository mutation permission capability is unavailable.");
+            }
+            if (capabilities.ProjectCapabilities.Any(capability =>
+                capability.State == AvailabilityState.Unavailable))
+            {
+                errors.Add("Project mutation or permission capability is unavailable.");
+            }
+            if (capabilities.SubIssueCapabilities.Any(capability =>
+                capability.State == AvailabilityState.Unavailable))
+            {
+                errors.Add("Sub-issues capability is unavailable.");
             }
         }
         return new(errors.Count == 0, errors, environment);

@@ -281,14 +281,99 @@ public sealed class GitHubReadClient : IGitHubReadClient
         }
     }
 
-    public Task<ReadResult<IReadOnlyList<ProjectItem>>> DiscoverProjectItemsAsync(
+    public async Task<ReadResult<IReadOnlyList<ProjectItem>>> DiscoverProjectItemsAsync(
         string repository,
         string project,
         CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(
-            ReadResult<IReadOnlyList<ProjectItem>>.ApiFailure(
-                "Project item discovery is not implemented by T015."));
+        try
+        {
+            var owner = repository.Split('/', 2)[0];
+            var query = """
+                query($login:String!,$project:String!,$after:String) {
+                  repositoryOwner(login:$login) {
+                    ... on User { projectsV2(first:100,after:$after) { nodes { id title items(first:100) { nodes { id content { ... on Issue { number title body } } fieldValues(first:100) { nodes { ... on ProjectV2ItemFieldSingleSelectValue { field { ... on ProjectV2FieldCommon { id name } } name } } } } } } } }
+                    ... on Organization { projectsV2(first:100,after:$after) { nodes { id title items(first:100) { nodes { id content { ... on Issue { number title body } } fieldValues(first:100) { nodes { ... on ProjectV2ItemFieldSingleSelectValue { field { ... on ProjectV2FieldCommon { id name } } name } } } } } } } }
+                  }
+                }
+                """;
+            var json = await RunGhAsync(
+                ["api", "graphql", "-f", $"query={query}", "-f", $"login={owner}", "-f", $"project={project}"],
+                cancellationToken);
+            using var document = JsonDocument.Parse(json);
+            var ownerNode = document.RootElement.GetProperty("data").GetProperty("repositoryOwner");
+            var projectNodes = ownerNode.GetProperty("projectsV2").GetProperty("nodes").EnumerateArray();
+            var matched = projectNodes
+                .Where(node => node.TryGetProperty("title", out var title) &&
+                               string.Equals(title.GetString(), project, StringComparison.Ordinal))
+                .ToArray();
+            if (matched.Length != 1)
+            {
+                return matched.Length == 0
+                    ? ReadResult<IReadOnlyList<ProjectItem>>.NotFound($"Project '{project}' was not found.")
+                    : ReadResult<IReadOnlyList<ProjectItem>>.Ambiguous($"Multiple Projects named '{project}' were found.");
+            }
+
+            var items = new List<ProjectItem>();
+            foreach (var node in matched[0].GetProperty("items").GetProperty("nodes").EnumerateArray())
+            {
+                if (!node.TryGetProperty("content", out var content) ||
+                    content.ValueKind != JsonValueKind.Object ||
+                    !content.TryGetProperty("number", out var numberNode))
+                {
+                    continue;
+                }
+                var issueNumber = numberNode.GetInt32();
+                var issue = new GitHubIssue
+                {
+                    Number = issueNumber,
+                    Title = content.TryGetProperty("title", out var titleNode) ? titleNode.GetString() ?? string.Empty : string.Empty,
+                    Body = content.TryGetProperty("body", out var bodyNode) ? bodyNode.GetString() : null
+                };
+                var fields = new List<ProjectFieldValue>();
+                if (node.TryGetProperty("fieldValues", out var fieldValues))
+                {
+                    foreach (var fieldValue in fieldValues.GetProperty("nodes").EnumerateArray())
+                    {
+                        if (!fieldValue.TryGetProperty("field", out var field) ||
+                            !field.TryGetProperty("name", out var fieldNameNode))
+                        {
+                            continue;
+                        }
+                        var fieldName = fieldNameNode.GetString() ?? string.Empty;
+                        var selected = new List<GitHubFieldOption>();
+                        if (fieldValue.TryGetProperty("name", out var optionNameNode) &&
+                            !string.IsNullOrWhiteSpace(optionNameNode.GetString()))
+                        {
+                            var evidence = new[] { new ReadEvidence("Project item field value", "Live Project field value returned.") };
+                            selected.Add(GitHubFieldOption.Available(
+                                optionNameNode.GetString()!,
+                                optionNameNode.GetString()!,
+                                evidence));
+                        }
+                        var fieldId = field.TryGetProperty("id", out var fieldIdNode)
+                            ? fieldIdNode.GetString() ?? string.Empty
+                            : string.Empty;
+                        fields.Add(new ProjectFieldValue(
+                            fieldId,
+                            fieldName,
+                            AvailabilityState.Available,
+                            selected,
+                            null));
+                    }
+                }
+                items.Add(new ProjectItem(
+                    node.TryGetProperty("id", out var itemId) ? itemId.GetString() ?? string.Empty : string.Empty,
+                    ProjectItemContentType.Issue,
+                    issue,
+                    fields));
+            }
+            return ReadResult<IReadOnlyList<ProjectItem>>.Found(items);
+        }
+        catch (Exception exception)
+        {
+            return ReadResult<IReadOnlyList<ProjectItem>>.ApiFailure(exception.Message);
+        }
     }
 
     public async Task<IReadOnlyList<GitHubIssue>> SearchProjectItemsAsync(string repository, string project, CancellationToken cancellationToken = default) =>
@@ -336,13 +421,128 @@ public sealed class GitHubReadClient : IGitHubReadClient
         }
     }
 
-    public Task<ReadResult<LiveIssueState>> GetLiveIssueStateAsync(
+    public async Task<ReadResult<LiveIssueState>> GetLiveIssueStateAsync(
         string repository,
         int issueNumber,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(
-            ReadResult<LiveIssueState>.ApiFailure(
-                "Live Issue state reads are not implemented by T015."));
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var issueResult = await GetIssueAsync(repository, issueNumber, cancellationToken);
+            if (!issueResult.IsFound)
+            {
+                return ReadResult<LiveIssueState>.NotFound(
+                    $"Issue #{issueNumber} could not be read.");
+            }
+
+            var issue = issueResult.Value!;
+            var evidence = new[]
+            {
+                    new ReadEvidence(
+                        "gh api repos/{owner}/{repo}/issues/{issue_number}",
+                        "Live REST Issue state was returned.")
+                };
+
+            var json = await RunGhAsync(
+                ["api", $"repos/{repository}/issues/{issueNumber}"],
+                cancellationToken);
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+
+            LiveValue<GitHubFieldOption> issueType;
+            if (root.TryGetProperty("issue_type", out var issueTypeNode) &&
+                issueTypeNode.ValueKind == JsonValueKind.Object &&
+                issueTypeNode.TryGetProperty("name", out var issueTypeName) &&
+                !string.IsNullOrWhiteSpace(issueTypeName.GetString()))
+            {
+                var name = issueTypeName.GetString()!;
+                issueType = LiveValue<GitHubFieldOption>.Set(
+                    GitHubFieldOption.Available(name, name, evidence),
+                    evidence);
+            }
+            else
+            {
+                issueType = LiveValue<GitHubFieldOption>.Unset(evidence);
+            }
+
+            LiveValue<GitHubFieldOption> nativePriority;
+            try
+            {
+                var fieldJson = await RunGhAsync(
+                    ["api", $"repos/{repository}/issues/{issueNumber}/issue-field-values"],
+                    cancellationToken);
+                using var fieldDocument = JsonDocument.Parse(fieldJson);
+                var priorityValue = fieldDocument.RootElement.EnumerateArray()
+                    .FirstOrDefault(field =>
+                        field.TryGetProperty("field_name", out var fieldName) &&
+                        string.Equals(fieldName.GetString(), "Priority", StringComparison.Ordinal));
+                if (priorityValue.ValueKind == JsonValueKind.Object &&
+                    priorityValue.TryGetProperty("value", out var priorityOption) &&
+                    priorityOption.TryGetProperty("name", out var priorityName) &&
+                    !string.IsNullOrWhiteSpace(priorityName.GetString()))
+                {
+                    var name = priorityName.GetString()!;
+                    nativePriority = LiveValue<GitHubFieldOption>.Set(
+                        GitHubFieldOption.Available(name, name, evidence),
+                        evidence);
+                }
+                else
+                {
+                    nativePriority = LiveValue<GitHubFieldOption>.Unset(evidence);
+                }
+            }
+            catch
+            {
+                nativePriority = LiveValue<GitHubFieldOption>.Unreadable(evidence);
+            }
+
+            LiveValue<GitHubFieldOption> projectStatus;
+            LiveValue<ProjectMembership> projectMembership;
+            var projectItems = await DiscoverProjectItemsAsync(repository, "Certus", cancellationToken);
+            if (!projectItems.IsFound)
+            {
+                projectStatus = LiveValue<GitHubFieldOption>.Unknown(evidence);
+                projectMembership = LiveValue<ProjectMembership>.Unknown(evidence);
+            }
+            else
+            {
+                var projectItem = projectItems.Value!.FirstOrDefault(candidate =>
+                    candidate.Issue?.Number == issueNumber);
+                if (projectItem is null)
+                {
+                    projectStatus = LiveValue<GitHubFieldOption>.Unset(evidence);
+                    projectMembership = LiveValue<ProjectMembership>.Set(
+                        new ProjectMembership(false, evidence),
+                        evidence);
+                }
+                else
+                {
+                    projectMembership = LiveValue<ProjectMembership>.Set(
+                        new ProjectMembership(true, evidence),
+                        evidence);
+                    var statusValue = projectItem.FieldValues
+                        .FirstOrDefault(field => string.Equals(field.FieldName, "Status", StringComparison.Ordinal))
+                        ?.SelectedOptions.FirstOrDefault();
+                    projectStatus = statusValue is null
+                        ? LiveValue<GitHubFieldOption>.Unset(evidence)
+                        : LiveValue<GitHubFieldOption>.Set(statusValue, evidence);
+                }
+            }
+
+            return ReadResult<LiveIssueState>.Found(
+                new LiveIssueState(
+                    issue,
+                    issueType,
+                    nativePriority,
+                    projectStatus,
+                    projectMembership,
+                    evidence));
+        }
+        catch (Exception exception)
+        {
+            return ReadResult<LiveIssueState>.ApiFailure(exception.Message);
+        }
+    }
 
     public async Task<ReadResult<GitHubReadCapabilities>> DiscoverReadCapabilitiesAsync(
         string repository,

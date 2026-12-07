@@ -8,6 +8,9 @@ namespace Certus.BacklogImporter.Import;
 
 public static class ApplyCommand
 {
+    internal static bool IsAffirmativeResponse(string? response) =>
+        string.Equals(response?.Trim(), "yes", StringComparison.OrdinalIgnoreCase);
+
     public static async Task<int> RunAsync(string[] args)
     {
         var options = CliOptions.Parse(args, "apply");
@@ -57,9 +60,15 @@ public static class ApplyCommand
             var identityResult = await readClientForPreflight.GetAuthenticatedIdentityAsync();
             var repositoryAccessible = await readClientForPreflight.RepositoryExistsAsync(options.Repository);
             var environmentResult = await readClientForPreflight.DiscoverEnvironmentAsync(options.Repository, options.Project);
+            var capabilitiesResult = await readClientForPreflight.DiscoverReadCapabilitiesAsync(options.Repository, options.Project);
             var identity = identityResult.IsFound ? identityResult.Value!.Login : string.Empty;
             var environment = environmentResult.IsFound ? environmentResult.Value : null;
-            var preflight = Preflight.Validate(environment, !string.IsNullOrWhiteSpace(identity), repositoryAccessible);
+            var capabilities = capabilitiesResult.IsFound ? capabilitiesResult.Value : null;
+            var preflight = Preflight.Validate(
+                environment,
+                !string.IsNullOrWhiteSpace(identity),
+                repositoryAccessible,
+                capabilities);
             if (!preflight.Success)
             {
                 foreach (var error in preflight.Errors)
@@ -78,7 +87,7 @@ public static class ApplyCommand
 
         Console.Write("Apply the complete plan? Type 'yes' to confirm: ");
         var response = Console.In.ReadLine();
-        if (!string.Equals(response?.Trim(), "yes", StringComparison.OrdinalIgnoreCase))
+        if (!IsAffirmativeResponse(response))
         {
             Console.WriteLine("Apply rejected. No mutations occurred.");
             return 1;
@@ -88,8 +97,16 @@ public static class ApplyCommand
         var mutationClient = new GitHubMutationClient();
         var writer = new BacklogWriter();
         var orchestrator = new ImportOrchestrator(readClient, mutationClient, writer);
-        var report = await orchestrator.ApplyAsync(options.Backlog, options.Repository, options.Project, parse.Document);
-        Console.WriteLine(report.Render());
-        return 0;
+        try
+        {
+            var report = await orchestrator.ApplyAsync(options.Backlog, options.Repository, options.Project, parse.Document);
+            Console.WriteLine(report.Render());
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"GitHub Apply infrastructure failure: {ex.Message}");
+            return 4;
+        }
     }
 }

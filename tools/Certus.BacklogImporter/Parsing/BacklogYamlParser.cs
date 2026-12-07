@@ -64,7 +64,10 @@ public static class BacklogYamlParser
                     var item = new BacklogItem
                     {
                         Id = GetScalar(mapping, "id")?.Value ?? string.Empty,
-                        Type = Enum.TryParse<BacklogItemType>(typeText, ignoreCase: true, out var type) ? type : BacklogItemType.Feature,
+                        Type = Enum.TryParse<BacklogItemType>(typeText, ignoreCase: true, out var type) &&
+                               type is BacklogItemType.Epic or BacklogItemType.Feature
+                            ? type
+                            : BacklogItemType.Unknown,
                         Title = GetScalar(mapping, "title")?.Value ?? string.Empty,
                         Description = GetScalar(mapping, "description")?.Value ?? string.Empty,
                         Priority = GetScalar(mapping, "priority")?.Value is { } priority && priority != "null" ? priority : null,
@@ -99,9 +102,17 @@ public static class BacklogYamlParser
         }
 
         var value = GetScalar(github, "issue_number")?.Value;
+        if (string.IsNullOrWhiteSpace(value) || value == "null")
+        {
+            return new GitHubMapping();
+        }
+        if (!int.TryParse(value, out var number) || number <= 0)
+        {
+            return new GitHubMapping { IssueNumberInvalid = true };
+        }
         return new GitHubMapping
         {
-            IssueNumber = int.TryParse(value, out var number) && number > 0 ? number : null
+            IssueNumber = number
         };
     }
 

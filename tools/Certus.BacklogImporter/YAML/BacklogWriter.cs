@@ -117,20 +117,57 @@ public sealed class BacklogWriter : IBacklogWriter
         File.WriteAllText(temp, replacement);
         try
         {
-            if (OperatingSystem.IsWindows())
-            {
-                File.Replace(temp, path, null);
-            }
-            else
-            {
-                File.Move(temp, path, true);
-            }
+            ReplaceOrMove(temp, path);
         }
         catch
         {
             if (File.Exists(temp))
             {
                 File.Delete(temp);
+            }
+            throw;
+        }
+    }
+
+    private static void ReplaceOrMove(string source, string destination)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            File.Move(source, destination, true);
+            return;
+        }
+
+        try
+        {
+            File.Replace(source, destination, null);
+            return;
+        }
+        catch (IOException)
+        {
+            // Some Windows volumes or antivirus filters reject File.Replace.
+            // Fall back to same-directory copy-and-rename without reserializing.
+        }
+
+        var backup = $"{destination}.{Guid.NewGuid():N}.bak";
+        File.Move(destination, backup);
+        try
+        {
+            File.Move(source, destination);
+            if (!File.ReadAllText(destination).Contains("issue_number:", StringComparison.Ordinal))
+            {
+                throw new IOException("Replacement verification failed.");
+            }
+            File.Delete(backup);
+        }
+        catch
+        {
+            if (File.Exists(destination))
+            {
+                File.Delete(destination);
+            }
+            if (File.Exists(backup))
+            {
+                File.Move(backup, destination);
             }
             throw;
         }

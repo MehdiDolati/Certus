@@ -75,10 +75,10 @@ public sealed class ImportOrchestrator
                 continue;
             }
 
-            var marker = StableIdentityMarker.Format(item.Id);
-            var exactResult = await _readClient.SearchIssuesByExactMarkerAsync(
+            var exactResult = await BacklogDiscovery.ResolveAsync(
+                _readClient,
                 repository,
-                marker,
+                item,
                 cancellationToken);
 
             if (exactResult.Outcome == ReadOutcome.Ambiguous)
@@ -87,7 +87,7 @@ public sealed class ImportOrchestrator
                 {
                     Item = item,
                     Classification = ImportClassification.CONFLICT,
-                    FailureCause = "Multiple exact identity markers found."
+                    FailureCause = exactResult.Message ?? "Ambiguous exact identity."
                 });
                 if (item.Type == BacklogItemType.Epic)
                 {
@@ -111,16 +111,16 @@ public sealed class ImportOrchestrator
             }
 
             var exact = exactResult.Outcome == ReadOutcome.Found
-                ? exactResult.Value!
-                : Array.Empty<GitHubIssue>();
+                ? exactResult.Value
+                : null;
 
             try
             {
                 GitHubIssue issue;
                 ImporterOperationMetadata metadata;
-                if (exact.Count == 1)
+                if (exact is not null)
                 {
-                    issue = exact[0];
+                    issue = exact;
                     var metadataResult = ImporterMetadata.TryParse(issue.Body);
                     if (!metadataResult.IsValid)
                     {
@@ -131,16 +131,44 @@ public sealed class ImportOrchestrator
                             Classification = ImportClassification.CONFLICT,
                             FailureCause = "Importer metadata is missing, malformed, duplicate, or ambiguous."
                         });
+                        if (item.Type == BacklogItemType.Epic)
+                        {
+                            parentStates[item.Id] = ImportClassification.CONFLICT;
+                        }
                         continue;
                     }
                     metadata = metadataResult.Metadata!;
+                    metadata.IssueCreated = OperationState.Completed;
                 }
                 else
                 {
                     metadata = new ImporterOperationMetadata();
                     issue = await _mutationClient.CreateIssueAsync(repository, item, IssueMapper.MapBody(item), cancellationToken);
-                    _writer.ReplaceIssueNumber(backlogPath, item.Id, issue.Number);
                     metadata.IssueCreated = OperationState.Completed;
+                    try
+                    {
+                        _writer.ReplaceIssueNumber(backlogPath, item.Id, issue.Number);
+                    }
+                    catch (Exception persistenceException)
+                    {
+                        report.Items.Add(new ImportPlanItem
+                        {
+                            Item = item,
+                            ExistingIssue = issue,
+                            Classification = ImportClassification.CONFLICT,
+                            FailureCause = $"Issue #{issue.Number} was created, but YAML Issue-number persistence failed: {persistenceException.Message}"
+                        });
+                        if (item.Type == BacklogItemType.Epic)
+                        {
+                            parentStates[item.Id] = ImportClassification.CONFLICT;
+                        }
+                        continue;
+                    }
+                    await _mutationClient.UpdateIssueBodyAsync(
+                        repository,
+                        issue.Number,
+                        ImporterMetadata.Update(issue.Body, metadata),
+                        cancellationToken);
                 }
 
                 var issueType = environment.IssueTypes.Options.FirstOrDefault(option =>
@@ -149,8 +177,34 @@ public sealed class ImportOrchestrator
                 if (metadata.IssueType != OperationState.Completed &&
                     issueType is not null)
                 {
-                    await _mutationClient.SetIssueTypeAsync(repository, issue, issueType.Id, cancellationToken);
-                    metadata.IssueType = OperationState.Completed;
+                    var liveType = await _readClient.GetLiveIssueStateAsync(repository, issue.Number, cancellationToken);
+                    var liveMatches = liveType.IsFound &&
+                                      liveType.Value!.IssueType.State == LiveValueState.Set &&
+                                      liveType.Value.IssueType.Value?.Name == item.Type.ToString();
+                    var liveEmpty = liveType.IsFound &&
+                                    liveType.Value!.IssueType.State == LiveValueState.Unset;
+                    var recovery = OperationRecovery.Resolve(
+                        metadata.IssueType,
+                        liveMatches,
+                        liveEmpty);
+                    if (recovery.ShouldRetry)
+                    {
+                        await _mutationClient.SetIssueTypeAsync(repository, issue, issueType.Id, cancellationToken);
+                        metadata.IssueType = OperationState.Completed;
+                        await _mutationClient.UpdateIssueBodyAsync(
+                            repository,
+                            issue.Number,
+                            ImporterMetadata.Update(issue.Body, metadata),
+                            cancellationToken);
+                    }
+                    else if (recovery.State == OperationState.Conflict)
+                    {
+                        metadata.IssueType = OperationState.Conflict;
+                    }
+                    else
+                    {
+                        metadata.IssueType = OperationState.Completed;
+                    }
                 }
 
                 var priority = item.Priority is null
@@ -163,13 +217,51 @@ public sealed class ImportOrchestrator
                     environment.NativePriority.Field.Availability == AvailabilityState.Available &&
                     priority is not null)
                 {
-                    await _mutationClient.SetNativePriorityAsync(
-                        repository,
-                        issue.Number,
-                        environment.NativePriority.Field.Id!,
-                        priority.Id,
-                        cancellationToken);
-                    metadata.NativePriority = OperationState.Completed;
+                    if (exact is null)
+                    {
+                        await _mutationClient.SetNativePriorityAsync(
+                            repository,
+                            issue.Number,
+                            environment.NativePriority.Field.Id!,
+                            priority.Id,
+                            cancellationToken);
+                        metadata.NativePriority = OperationState.Completed;
+                    }
+                    else
+                    {
+                        var livePriority = await _readClient.GetLiveIssueStateAsync(repository, issue.Number, cancellationToken);
+                        if (!livePriority.IsFound ||
+                            livePriority.Value!.NativePriority.State == LiveValueState.Unreadable)
+                        {
+                            metadata.NativePriority = OperationState.Conflict;
+                        }
+                        else
+                        {
+                            var liveMatches = livePriority.Value.NativePriority.State == LiveValueState.Set &&
+                                              livePriority.Value.NativePriority.Value?.Name == item.Priority;
+                            var liveEmpty = livePriority.Value.NativePriority.State == LiveValueState.Unset;
+                            var recovery = OperationRecovery.Resolve(metadata.NativePriority, liveMatches, liveEmpty);
+                            if (recovery.ShouldRetry)
+                            {
+                                await _mutationClient.SetNativePriorityAsync(
+                                    repository,
+                                    issue.Number,
+                                    environment.NativePriority.Field.Id!,
+                                    priority.Id,
+                                    cancellationToken);
+                                metadata.NativePriority = OperationState.Completed;
+                                await _mutationClient.UpdateIssueBodyAsync(
+                                    repository,
+                                    issue.Number,
+                                    ImporterMetadata.Update(issue.Body, metadata),
+                                    cancellationToken);
+                            }
+                            else
+                            {
+                                metadata.NativePriority = recovery.State;
+                            }
+                        }
+                    }
                 }
                 else if (item.Priority is null)
                 {
@@ -183,13 +275,79 @@ public sealed class ImportOrchestrator
                     cancellationToken);
 
                 var projectOperations = new ProjectOperations(_mutationClient);
-                await projectOperations.AddAndSetStatusAsync(environment, issue, item.Status, cancellationToken);
-                metadata.ProjectMembership = OperationState.Completed;
-                metadata.ProjectStatus = environment.Status.Options.Any(option =>
-                    option.Name == item.Status &&
-                    option.Availability == OptionAvailability.Available)
-                    ? OperationState.Completed
-                    : OperationState.Conflict;
+                if (exact is null &&
+                    (metadata.ProjectMembership != OperationState.Completed ||
+                     metadata.ProjectStatus != OperationState.Completed))
+                {
+                    await projectOperations.AddAndSetStatusAsync(environment, issue, item.Status, cancellationToken);
+                    metadata.ProjectMembership = OperationState.Completed;
+                    metadata.ProjectStatus = OperationState.Completed;
+                }
+                else if (exact is not null)
+                {
+                    var liveProject = await _readClient.GetLiveIssueStateAsync(
+                        repository,
+                        issue.Number,
+                        cancellationToken);
+                    if (!liveProject.IsFound)
+                    {
+                        metadata.ProjectMembership = OperationState.Conflict;
+                        metadata.ProjectStatus = OperationState.Conflict;
+                    }
+                    else
+                    {
+                        var membership = liveProject.Value!.ProjectMembership;
+                        if (metadata.ProjectMembership != OperationState.Completed)
+                        {
+                            if (membership.State == LiveValueState.Set &&
+                                membership.Value?.IsMember == true)
+                            {
+                                metadata.ProjectMembership = OperationState.Completed;
+                            }
+                            else if (membership.State == LiveValueState.Set)
+                            {
+                                await projectOperations.AddAndSetStatusAsync(
+                                    environment,
+                                    issue,
+                                    item.Status,
+                                    cancellationToken);
+                                metadata.ProjectMembership = OperationState.Completed;
+                            }
+                            else
+                            {
+                                metadata.ProjectMembership = OperationState.Conflict;
+                            }
+                        }
+
+                        var status = liveProject.Value.ProjectStatus;
+                        if (metadata.ProjectStatus != OperationState.Completed)
+                        {
+                            if (status.State == LiveValueState.Set &&
+                                status.Value?.Name == item.Status)
+                            {
+                                metadata.ProjectStatus = OperationState.Completed;
+                            }
+                            else if (status.State == LiveValueState.Unset)
+                            {
+                                await projectOperations.AddAndSetStatusAsync(
+                                    environment,
+                                    issue,
+                                    item.Status,
+                                    cancellationToken);
+                                metadata.ProjectStatus = OperationState.Completed;
+                            }
+                            else
+                            {
+                                metadata.ProjectStatus = OperationState.Conflict;
+                            }
+                        }
+                    }
+                }
+                await _mutationClient.UpdateIssueBodyAsync(
+                    repository,
+                    issue.Number,
+                    ImporterMetadata.Update(issue.Body, metadata),
+                    cancellationToken);
 
                 if (item.Type == BacklogItemType.Feature &&
                     item.Parent is not null)
@@ -197,14 +355,55 @@ public sealed class ImportOrchestrator
                     var parent = report.Items.FirstOrDefault(candidate =>
                         candidate.Item.Id == item.Parent &&
                         candidate.ExistingIssue is not null);
-                    if (parent?.ExistingIssue is not null)
+                    if (metadata.ParentRelationship != OperationState.Completed &&
+                        parent?.ExistingIssue is not null)
                     {
-                        await _mutationClient.AddSubIssueAsync(
-                            repository,
-                            parent.ExistingIssue.Number,
-                            issue.DatabaseId,
-                            cancellationToken);
-                        metadata.ParentRelationship = OperationState.Completed;
+                        if (exact is null)
+                        {
+                            await _mutationClient.AddSubIssueAsync(
+                                repository,
+                                parent.ExistingIssue.Number,
+                                issue.DatabaseId,
+                                cancellationToken);
+                            metadata.ParentRelationship = OperationState.Completed;
+                            await _mutationClient.UpdateIssueBodyAsync(
+                                repository,
+                                issue.Number,
+                                ImporterMetadata.Update(issue.Body, metadata),
+                                cancellationToken);
+                        }
+                        else
+                        {
+                            var subIssues = await _readClient.ReadSubIssuesAsync(
+                                repository,
+                                parent.ExistingIssue.Number,
+                                cancellationToken);
+                            if (subIssues.IsFound)
+                            {
+                                if (subIssues.Value!.Any(child => child.Number == issue.Number))
+                                {
+                                    metadata.ParentRelationship = OperationState.Completed;
+                                }
+                                else
+                                {
+                                    await _mutationClient.AddSubIssueAsync(
+                                        repository,
+                                        parent.ExistingIssue.Number,
+                                        issue.DatabaseId,
+                                        cancellationToken);
+                                    metadata.ParentRelationship = OperationState.Completed;
+                                }
+                            }
+                            else
+                            {
+                                metadata.ParentRelationship = OperationState.Conflict;
+                            }
+                            await _mutationClient.UpdateIssueBodyAsync(
+                                repository,
+                                issue.Number,
+                                ImporterMetadata.Update(issue.Body, metadata),
+                                cancellationToken);
+                        }
                     }
                 }
 
@@ -213,7 +412,13 @@ public sealed class ImportOrchestrator
                     Item = item,
                     ExistingIssue = issue,
                     Operations = metadata,
-                    Classification = exact.Count == 1
+                    Classification = metadata.IssueType == OperationState.Conflict ||
+                                     metadata.NativePriority == OperationState.Conflict ||
+                                     metadata.ProjectMembership == OperationState.Conflict ||
+                                     metadata.ProjectStatus == OperationState.Conflict ||
+                                     metadata.ParentRelationship == OperationState.Conflict
+                        ? ImportClassification.CONFLICT
+                        : exact is not null
                         ? ImportClassification.RESUME
                         : ImportClassification.CREATE
                 });

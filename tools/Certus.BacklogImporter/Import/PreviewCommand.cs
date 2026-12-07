@@ -88,15 +88,15 @@ public static class PreviewCommand
         var report = planner.Build(parse.Document);
         foreach (var planned in report.Items)
         {
-            var marker = StableIdentityMarker.Format(planned.Item.Id);
-            var exactResult = await readClient.SearchIssuesByExactMarkerAsync(
+            var exactResult = await BacklogDiscovery.ResolveAsync(
+                readClient,
                 options.Repository,
-                marker);
+                planned.Item);
 
             if (exactResult.Outcome == ReadOutcome.Ambiguous)
             {
                 planned.Classification = ImportClassification.CONFLICT;
-                planned.FailureCause = "Multiple exact identity markers found.";
+                planned.FailureCause = exactResult.Message ?? "Ambiguous exact identity.";
             }
             else if (exactResult.Outcome == ReadOutcome.Inaccessible ||
                      exactResult.Outcome == ReadOutcome.ApiFailure)
@@ -107,18 +107,20 @@ public static class PreviewCommand
             else if (exactResult.Outcome == ReadOutcome.Found)
             {
                 var exact = exactResult.Value!;
-                planned.ExistingIssue = exact[0];
-                if (planned.Item.GitHub.IssueNumber is int mapped &&
-                    mapped != exact[0].Number)
+                planned.ExistingIssue = exact;
+                var metadataResult = ImporterMetadata.TryParse(exact.Body);
+                if (!metadataResult.IsValid)
                 {
                     planned.Classification = ImportClassification.CONFLICT;
-                    planned.FailureCause = "Mapped issue number differs from the exact marker match.";
+                    planned.FailureCause = "Importer metadata is missing, malformed, duplicate, or ambiguous.";
                 }
                 else
                 {
+                    planned.Operations = metadataResult.Metadata!;
                     planned.Classification = planned.Operations.IssueCreated == Models.OperationState.Completed
                         ? ImportClassification.ALREADY_IMPORTED
                         : ImportClassification.RESUME;
+                    planned.FailureCause = ConflictClassifier.DetectExistingDifference(exact, planned.Item);
                 }
             }
         }

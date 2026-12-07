@@ -6,6 +6,33 @@ namespace Certus.BacklogImporter.Tests.Validation;
 public class YamlParsingTests
 {
     [Fact]
+    public void Load_UnknownType_Should_ParseAsUnknownForItemValidation()
+    {
+        const string yaml = """
+            schema_version: 1
+            product: Certus
+            items:
+              - id: E1
+                type: Task
+                title: Example
+                description: Description
+                priority: null
+                scope: mandatory-release-1
+                status: Backlog
+                parent: null
+                dependencies: []
+                source: []
+                github:
+                  issue_number: null
+            """;
+
+        var result = BacklogYamlParser.TryLoad(yaml);
+
+        result.Success.Should().BeTrue();
+        result.Document!.Items[0].Type.Should().Be(Certus.BacklogImporter.Models.BacklogItemType.Unknown);
+    }
+
+    [Fact]
     public void Load_UnknownField_Should_ReturnStructuralError()
     {
         const string yaml = """

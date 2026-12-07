@@ -2,6 +2,7 @@ namespace Certus.BacklogImporter.Models;
 
 public enum BacklogItemType
 {
+    Unknown,
     Epic,
     Feature
 }
@@ -27,6 +28,7 @@ public enum OperationState
 public sealed class GitHubMapping
 {
     public int? IssueNumber { get; set; }
+    public bool IssueNumberInvalid { get; set; }
 }
 
 public sealed class BacklogItem
