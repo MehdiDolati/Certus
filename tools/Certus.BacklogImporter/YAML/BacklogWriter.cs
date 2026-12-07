@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Text;
+using YamlDotNet.Core;
+using YamlDotNet.Core.Events;
 using YamlDotNet.RepresentationModel;
 
 namespace Certus.BacklogImporter.YAML;
@@ -11,7 +15,13 @@ public sealed class BacklogWriter : IBacklogWriter
             throw new ArgumentOutOfRangeException(nameof(issueNumber));
         }
 
-        var original = File.ReadAllText(path);
+        string original;
+        Encoding encoding;
+        using (var reader = new StreamReader(path, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true))
+        {
+            original = reader.ReadToEnd();
+            encoding = reader.CurrentEncoding;
+        }
         var stream = new YamlStream();
         try
         {
@@ -69,55 +79,36 @@ public sealed class BacklogWriter : IBacklogWriter
             throw new InvalidDataException($"Item '{itemId}' must contain exactly one issue_number scalar.");
         }
         var issueNode = issueNodes[0];
-        if (issueNode.Style is YamlDotNet.Core.ScalarStyle.Folded or YamlDotNet.Core.ScalarStyle.Literal)
+        if (items.Style == SequenceStyle.Flow || target.Style == MappingStyle.Flow || github.Style == MappingStyle.Flow ||
+            !items.Anchor.IsEmpty || !target.Anchor.IsEmpty || !github.Anchor.IsEmpty || !issueNode.Anchor.IsEmpty || !issueNode.Tag.IsEmpty)
         {
-            throw new InvalidDataException("Multiline issue_number scalars are unsupported.");
+            throw new InvalidDataException("The issue_number scalar must be defined directly in a block-style item mapping without aliases or tags.");
         }
 
-        var lines = original.Replace("\r\n", "\n").Split('\n');
-        var itemIndex = -1;
-        var lineIssueCount = 0;
-        var inTarget = false;
-        for (var i = 0; i < lines.Length; i++)
+        var start = issueNode.Start.Index;
+        var end = issueNode.End.Index;
+        if (issueNode.Style is not (ScalarStyle.Plain or ScalarStyle.SingleQuoted or ScalarStyle.DoubleQuoted) ||
+            issueNode.Start.Line != issueNode.End.Line || start < 0 || end > original.Length || start >= end)
         {
-            if (lines[i].Contains($"- id: {itemId}", StringComparison.Ordinal))
-            {
-                itemIndex = i;
-                inTarget = true;
-                continue;
-            }
-            if (inTarget && i > itemIndex && lines[i].StartsWith("  - id:", StringComparison.Ordinal))
-            {
-                inTarget = false;
-            }
-            if (inTarget && lines[i].TrimStart().StartsWith("issue_number:", StringComparison.Ordinal))
-            {
-                lineIssueCount++;
-                if (lineIssueCount == 1)
-                {
-                    var indent = lines[i][..(lines[i].Length - lines[i].TrimStart().Length)];
-                    lines[i] = $"{indent}issue_number: {issueNumber}";
-                }
-            }
+            throw new InvalidDataException("The issue_number scalar must have a non-empty, single-line source span.");
         }
-        if (lineIssueCount != 1)
+        if (issueNode.Style is ScalarStyle.SingleQuoted or ScalarStyle.DoubleQuoted)
         {
-            throw new InvalidDataException($"Item '{itemId}' must contain exactly one issue_number line.");
+            start++;
+            end--;
         }
 
-        var replacement = original.Contains("\r\n", StringComparison.Ordinal)
-            ? string.Join("\r\n", lines)
-            : string.Join("\n", lines);
+        var replacement = original[..(int)start] + issueNumber.ToString(CultureInfo.InvariantCulture) + original[(int)end..];
         var directory = Path.GetDirectoryName(path);
         if (string.IsNullOrEmpty(directory))
         {
             throw new InvalidDataException("Backlog path must include a directory.");
         }
         var temp = Path.Combine(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
-        File.WriteAllText(temp, replacement);
         try
         {
-            ReplaceOrMove(temp, path);
+            File.WriteAllText(temp, replacement, encoding);
+            ReplaceOrMove(temp, path, replacement);
         }
         catch
         {
@@ -129,7 +120,7 @@ public sealed class BacklogWriter : IBacklogWriter
         }
     }
 
-    private static void ReplaceOrMove(string source, string destination)
+    private static void ReplaceOrMove(string source, string destination, string replacement)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -153,7 +144,7 @@ public sealed class BacklogWriter : IBacklogWriter
         try
         {
             File.Move(source, destination);
-            if (!File.ReadAllText(destination).Contains("issue_number:", StringComparison.Ordinal))
+            if (!string.Equals(File.ReadAllText(destination), replacement, StringComparison.Ordinal))
             {
                 throw new IOException("Replacement verification failed.");
             }

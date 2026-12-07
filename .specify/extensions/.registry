@@ -7,12 +7,14 @@
       "manifest_hash": "sha256:00ec851a8e57713e9d65401e4c7fa5b4fa4a689decacb0b654ba5411c653b647",
       "enabled": true,
       "priority": 10,
-      "registered_commands": {},
-      "registered_skills": [
-        "speckit-bug-assess",
-        "speckit-bug-fix",
-        "speckit-bug-test"
-      ],
+      "registered_commands": {
+        "zcode": [
+          "speckit.bug.assess",
+          "speckit.bug.fix",
+          "speckit.bug.test"
+        ]
+      },
+      "registered_skills": [],
       "installed_at": "2026-12-01T08:06:33.838206+00:00"
     },
     "status-report": {
@@ -21,10 +23,12 @@
       "manifest_hash": "sha256:878e99563923ef330a8a794c26799fb4e4f3117b09afa0fd03630e2f9e945a7a",
       "enabled": true,
       "priority": 10,
-      "registered_commands": {},
-      "registered_skills": [
-        "speckit-status-report-show"
-      ],
+      "registered_commands": {
+        "zcode": [
+          "speckit.status-report.show"
+        ]
+      },
+      "registered_skills": [],
       "installed_at": "2026-12-01T09:27:24.300574+00:00"
     },
     "github": {
@@ -33,10 +37,12 @@
       "manifest_hash": "sha256:e77193414ff8bf39b6338df4c8f4c205e3ff108a58a181727161e3e88009bff7",
       "enabled": true,
       "priority": 10,
-      "registered_commands": {},
-      "registered_skills": [
-        "speckit-github-taskstoissues"
-      ],
+      "registered_commands": {
+        "zcode": [
+          "speckit.github.taskstoissues"
+        ]
+      },
+      "registered_skills": [],
       "installed_at": "2026-12-01T11:53:11.253050+00:00"
     }
   }
