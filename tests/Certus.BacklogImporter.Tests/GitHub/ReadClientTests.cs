@@ -205,6 +205,52 @@ public class ReadClientTests
         result.Message.Should().Contain("Issue Fields permission");
     }
 
+    [Fact]
+    public async Task GetAuthenticatedIdentityAsync_AcceptedScopesHeader_Should_NotCountAsGranted()
+    {
+        var client = new GitHubReadClient((_, _) => Task.FromResult(
+            "HTTP/2 200\r\nx-oauth-scopes: repo, read:project\r\nX-Accepted-OAuth-Scopes: project\r\n\r\n{\"login\":\"maintainer\"}"));
+
+        var result = await client.GetAuthenticatedIdentityAsync();
+
+        result.Outcome.Should().Be(ReadOutcome.Found);
+        result.Value!.GrantedOAuthScopes.Should().BeEquivalentTo(["repo", "read:project"]);
+    }
+
+    [Theory]
+    [InlineData("User", AvailabilityState.Unavailable)]
+    [InlineData("Organization", AvailabilityState.Available)]
+    public async Task DiscoverReadCapabilitiesAsync_DifferentViewerFromProjectOwner_Should_ValidateNativeFieldOwner(
+        string ownerType, AvailabilityState expected)
+    {
+        var client = new GitHubReadClient((arguments, _) => Task.FromResult(arguments.Contains("user")
+            ? "HTTP/2 200\r\nX-OAuth-Scopes: repo, project\r\n\r\n{\"login\":\"maintainer\"}"
+            : """
+              {"node_id":"R_example","owner":{"login":"owner"},"name":"backlog","has_issues":true,"permissions":{"push":true}}
+              """));
+        var environment = new GitHubEnvironment
+        {
+            OwnerLogin = "owner",
+            OwnerType = ownerType,
+            ProjectId = "PVT_selected",
+            ProjectViewerCanUpdate = true
+        };
+
+        var result = await client.DiscoverReadCapabilitiesAsync("owner/backlog", environment);
+
+        result.Outcome.Should().Be(ReadOutcome.Found);
+        var nativePriority = result.Value!.NativePriorityCapabilities;
+        if (expected == AvailabilityState.Unavailable)
+        {
+            nativePriority.Should().Contain(capability => capability.State == AvailabilityState.Unavailable &&
+                capability.Name == "Personal owner native configuration");
+        }
+        else
+        {
+            nativePriority.Should().OnlyContain(capability => capability.State == AvailabilityState.Available);
+        }
+    }
+
     private static GitHubReadClient CreateClient(
         Func<IReadOnlyList<string>, CancellationToken, Task<string>> projectPage,
         List<IReadOnlyList<string>>? requests = null,

@@ -155,18 +155,18 @@ public class ReadContractTests
         AssertReadSignature<GitHubEnvironment>(methods,
             nameof(IGitHubReadClient.DiscoverEnvironmentAsync),
             typeof(string), typeof(string), typeof(CancellationToken));
-        AssertReadSignature<IReadOnlyList<ProjectItem>>(methods,
-            nameof(IGitHubReadClient.DiscoverProjectItemsAsync),
-            typeof(string), typeof(string), typeof(CancellationToken));
+        AssertReadSignature<IssueProjectState>(methods,
+            nameof(IGitHubReadClient.ReadIssueProjectStateAsync),
+            typeof(string), typeof(string), typeof(string), typeof(CancellationToken));
         AssertReadSignature<IReadOnlyList<GitHubIssue>>(methods,
             nameof(IGitHubReadClient.ReadSubIssuesAsync),
             typeof(string), typeof(int), typeof(CancellationToken));
         AssertReadSignature<LiveIssueState>(methods,
             nameof(IGitHubReadClient.GetLiveIssueStateAsync),
-            typeof(string), typeof(int), typeof(CancellationToken));
+            typeof(string), typeof(int), typeof(long?), typeof(CancellationToken));
         AssertReadSignature<GitHubReadCapabilities>(methods,
             nameof(IGitHubReadClient.DiscoverReadCapabilitiesAsync),
-            typeof(string), typeof(string), typeof(CancellationToken));
+            typeof(string), typeof(GitHubEnvironment), typeof(CancellationToken));
 
         methods.Should().HaveCount(9);
     }
@@ -261,12 +261,14 @@ public class ReadContractTests
                 ReadResult<GitHubEnvironment>.NotFound(
                     "Project not found."));
 
-        public Task<ReadResult<IReadOnlyList<ProjectItem>>> DiscoverProjectItemsAsync(
-            string repository,
-            string project,
+        public Task<ReadResult<IssueProjectState>> ReadIssueProjectStateAsync(
+            string projectId,
+            string issueNodeId,
+            string statusFieldId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(
-                ReadResult<IReadOnlyList<ProjectItem>>.Found([]));
+                ReadResult<IssueProjectState>.Found(
+                    new IssueProjectState(null, false, LiveValue<GitHubFieldOption>.Unknown([]))));
 
         public Task<ReadResult<IReadOnlyList<GitHubIssue>>> ReadSubIssuesAsync(
             string repository,
@@ -278,6 +280,7 @@ public class ReadContractTests
         public Task<ReadResult<LiveIssueState>> GetLiveIssueStateAsync(
             string repository,
             int issueNumber,
+            long? nativePriorityFieldId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(
                 ReadResult<LiveIssueState>.ApiFailure(
@@ -285,7 +288,7 @@ public class ReadContractTests
 
         public Task<ReadResult<GitHubReadCapabilities>> DiscoverReadCapabilitiesAsync(
             string repository,
-            string project,
+            GitHubEnvironment environment,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(
                 ReadResult<GitHubReadCapabilities>.Found(

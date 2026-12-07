@@ -194,13 +194,16 @@ public sealed record GitHubFieldContext
 
 public sealed record AuthenticatedIdentity(
     string Login,
-    IReadOnlyList<ReadEvidence> Evidence);
+    IReadOnlyList<ReadEvidence> Evidence,
+    IReadOnlySet<string>? GrantedOAuthScopes = null);
 
 public sealed record RepositoryAccess(
     string RepositoryId,
     string Owner,
     string Name,
-    IReadOnlyList<ReadEvidence> Evidence);
+    IReadOnlyList<ReadEvidence> Evidence,
+    bool? CanPush = null,
+    bool? HasIssues = null);
 
 public sealed record ProjectItem(
     string ItemId,
@@ -265,9 +268,12 @@ public sealed record LiveIssueState(
     GitHubIssue Issue,
     LiveValue<GitHubFieldOption> IssueType,
     LiveValue<GitHubFieldOption> NativePriority,
-    LiveValue<GitHubFieldOption> ProjectStatus,
-    LiveValue<ProjectMembership> ProjectMembership,
     IReadOnlyList<ReadEvidence> Evidence);
+
+public sealed record IssueProjectState(
+    string? ItemId,
+    bool IsArchived,
+    LiveValue<GitHubFieldOption> Status);
 
 public sealed record ProjectMembership(
     bool IsMember,

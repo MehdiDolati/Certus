@@ -8,10 +8,21 @@ namespace Certus.BacklogImporter.GitHub;
 
 public sealed class GitHubMutationClient : IGitHubMutationClient
 {
+    private readonly Func<IReadOnlyList<string>, string?, CancellationToken, Task<string>> _runGhAsync;
+
+    public GitHubMutationClient() : this(RunGhAsync)
+    {
+    }
+
+    internal GitHubMutationClient(Func<IReadOnlyList<string>, string?, CancellationToken, Task<string>> runGhAsync)
+    {
+        _runGhAsync = runGhAsync;
+    }
+
     public async Task<GitHubIssue> CreateIssueAsync(string repository, BacklogItem item, string body, CancellationToken cancellationToken = default)
     {
         var payload = JsonSerializer.Serialize(new { title = item.Title, body });
-        var json = await RunGhAsync(["api", "--method", "POST", $"repos/{repository}/issues", "--input", "-"], payload, cancellationToken);
+        var json = await _runGhAsync(["api", "--method", "POST", $"repos/{repository}/issues", "--input", "-"], payload, cancellationToken);
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         return new GitHubIssue
@@ -26,46 +37,75 @@ public sealed class GitHubMutationClient : IGitHubMutationClient
     }
 
     public Task UpdateIssueBodyAsync(string repository, int issueNumber, string body, CancellationToken cancellationToken = default) =>
-        RunGhAsync(["api", "--method", "PATCH", $"repos/{repository}/issues/{issueNumber}", "-f", $"body={body}"], null, cancellationToken);
+        _runGhAsync(["api", "--method", "PATCH", $"repos/{repository}/issues/{issueNumber}", "-f", $"body={body}"], null, cancellationToken);
 
     public Task SetIssueTypeAsync(string repository, GitHubIssue issue, string issueTypeId, CancellationToken cancellationToken = default)
     {
         var query = "mutation($issueId:ID!,$issueTypeId:ID!){updateIssueIssueType(input:{issueId:$issueId,issueTypeId:$issueTypeId}){issue{id}}}";
-        return RunGhAsync(["api", "graphql", "-f", $"query={query}", "-f", $"issueId={issue.NodeId}", "-f", $"issueTypeId={issueTypeId}"], null, cancellationToken);
+        return _runGhAsync(["api", "graphql", "-f", $"query={query}", "-f", $"issueId={issue.NodeId}", "-f", $"issueTypeId={issueTypeId}"], null, cancellationToken);
     }
 
-    public Task SetNativePriorityAsync(string repository, int issueNumber, string fieldId, string optionId, CancellationToken cancellationToken = default)
+    public Task SetNativePriorityAsync(string repository, int issueNumber, long fieldId, string optionName, CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fieldId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(optionName);
+
         var payload = JsonSerializer.Serialize(new
         {
-            fields = new[] { new { field_id = fieldId, value = new { single_select_option_id = optionId } } }
+            issue_field_values = new[] { new { field_id = fieldId, value = optionName } }
         });
-        return RunGhAsync(["api", "--method", "POST", $"repos/{repository}/issues/{issueNumber}/issue-field-values", "--input", "-"], payload, cancellationToken);
+        return _runGhAsync(
+            [
+                "api", "--method", "POST", $"repos/{repository}/issues/{issueNumber}/issue-field-values",
+                "--header", $"X-GitHub-Api-Version: {GitHubReadClient.GitHubRestApiVersion}", "--input", "-"
+            ],
+            payload,
+            cancellationToken);
     }
 
     public async Task<string> AddToProjectAsync(string projectId, GitHubIssue issue, CancellationToken cancellationToken = default)
     {
         var query = "mutation($projectId:ID!,$contentId:ID!){addProjectV2ItemById(input:{projectId:$projectId,contentId:$contentId}){item{id}}}";
-        var json = await RunGhAsync(["api", "graphql", "-f", $"query={query}", "-f", $"projectId={projectId}", "-f", $"contentId={issue.NodeId}"], null, cancellationToken);
-        using var document = JsonDocument.Parse(json);
-        return document.RootElement
-            .GetProperty("data")
-            .GetProperty("addProjectV2ItemById")
-            .GetProperty("item")
-            .GetProperty("id")
-            .GetString() ?? string.Empty;
+        var json = await _runGhAsync(["api", "graphql", "-f", $"query={query}", "-f", $"projectId={projectId}", "-f", $"contentId={issue.NodeId}"], null, cancellationToken);
+        return ReadProjectMutationItemId(json, "addProjectV2ItemById", "item");
     }
 
-    public Task SetProjectStatusAsync(string projectId, string itemId, string statusFieldId, string statusOptionId, CancellationToken cancellationToken = default)
+    public async Task SetProjectStatusAsync(string projectId, string itemId, string statusFieldId, string statusOptionId, CancellationToken cancellationToken = default)
     {
         var query = "mutation($projectId:ID!,$itemId:ID!,$fieldId:ID!,$optionId:String!){updateProjectV2ItemFieldValue(input:{projectId:$projectId,itemId:$itemId,fieldId:$fieldId,value:{singleSelectOptionId:$optionId}}){projectV2Item{id}}}";
-        return RunGhAsync(["api", "graphql", "-f", $"query={query}", "-f", $"projectId={projectId}", "-f", $"itemId={itemId}", "-f", $"fieldId={statusFieldId}", "-f", $"optionId={statusOptionId}"], null, cancellationToken);
+        var json = await _runGhAsync(["api", "graphql", "-f", $"query={query}", "-f", $"projectId={projectId}", "-f", $"itemId={itemId}", "-f", $"fieldId={statusFieldId}", "-f", $"optionId={statusOptionId}"], null, cancellationToken);
+        ReadProjectMutationItemId(json, "updateProjectV2ItemFieldValue", "projectV2Item");
     }
 
     public Task AddSubIssueAsync(string repository, int parentIssueNumber, long childDatabaseId, CancellationToken cancellationToken = default)
     {
         var payload = JsonSerializer.Serialize(new { sub_issue_id = childDatabaseId });
-        return RunGhAsync(["api", "--method", "POST", $"repos/{repository}/issues/{parentIssueNumber}/sub_issues", "--input", "-"], payload, cancellationToken);
+        return _runGhAsync(["api", "--method", "POST", $"repos/{repository}/issues/{parentIssueNumber}/sub_issues", "--input", "-"], payload, cancellationToken);
+    }
+
+    private static string ReadProjectMutationItemId(string json, string mutation, string itemProperty)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        if (root.ValueKind == JsonValueKind.Object)
+        {
+            if (root.TryGetProperty("errors", out var errors) &&
+                (errors.ValueKind != JsonValueKind.Array || errors.GetArrayLength() > 0))
+            {
+                throw new InvalidOperationException($"GitHub GraphQL {mutation} returned errors: {errors.GetRawText()}");
+            }
+
+            if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object &&
+                data.TryGetProperty(mutation, out var result) && result.ValueKind == JsonValueKind.Object &&
+                result.TryGetProperty(itemProperty, out var item) && item.ValueKind == JsonValueKind.Object &&
+                item.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String &&
+                id.GetString() is { } itemId && !string.IsNullOrWhiteSpace(itemId))
+            {
+                return itemId;
+            }
+        }
+
+        throw new InvalidOperationException($"GitHub GraphQL {mutation} did not return a Project item ID.");
     }
 
     private static async Task<string> RunGhAsync(IReadOnlyList<string> arguments, string? input, CancellationToken cancellationToken)

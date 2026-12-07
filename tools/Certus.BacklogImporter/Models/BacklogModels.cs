@@ -69,6 +69,9 @@ public sealed class GitHubEnvironment
 {
     public string RepositoryId { get; set; } = string.Empty;
     public string ProjectId { get; set; } = string.Empty;
+    public string? OwnerLogin { get; set; }
+    public string? OwnerType { get; set; }
+    public bool? ProjectViewerCanUpdate { get; set; }
     public GitHubFieldContext Status { get; set; } =
         new(GitHubField.Unavailable("Status"), []);
     public GitHubFieldContext IssueTypes { get; set; } =
@@ -93,6 +96,9 @@ public sealed class ImportPlanItem
     public required BacklogItem Item { get; init; }
     public ImportClassification Classification { get; set; }
     public GitHubIssue? ExistingIssue { get; set; }
+    public string? IssueUrl { get; set; }
+    public bool IssueCreatedThisRun { get; set; }
+    public bool YamlMappingPersistedThisRun { get; set; }
     public ImporterOperationMetadata Operations { get; set; } = new();
     public string? FailureCause { get; set; }
 }

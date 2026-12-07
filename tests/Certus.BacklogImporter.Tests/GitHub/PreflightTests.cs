@@ -76,9 +76,60 @@ public class PreflightTests
         result.Errors.Should().Contain(error => error.Contains("Repository mutation"));
     }
 
+    [Theory]
+    [InlineData("priority")]
+    [InlineData("0")]
+    [InlineData("-42")]
+    [InlineData("9223372036854775808")]
+    public void Preflight_InvalidNativePriorityId_Should_Fail(string fieldId)
+    {
+        var result = Preflight.Validate(
+            CreateEnvironment(priorityFieldId: fieldId),
+            authenticated: true,
+            repositoryAccessible: true);
+
+        result.Success.Should().BeFalse();
+        result.Errors.Should().ContainSingle().Which.Should().Contain("positive numeric ID");
+    }
+
+    [Theory]
+    [InlineData(AvailabilityState.Unavailable)]
+    [InlineData(AvailabilityState.Unknown)]
+    public void Preflight_ProjectPermissionEvidence_Should_DistinguishDenialFromUnknown(
+        AvailabilityState state)
+    {
+        var observation = state == AvailabilityState.Unavailable
+            ? "The classic credential lacks the 'project' OAuth scope."
+            : "The GitHub OAuth scopes header was absent.";
+        var capabilities = new GitHubReadCapabilities(
+            [],
+            [new PermissionCapability("Project write scope", state, [new ReadEvidence("test", observation)])],
+            [], [], [], []);
+
+        var result = Preflight.Validate(
+            CreateEnvironment(),
+            authenticated: true,
+            repositoryAccessible: true,
+            capabilities);
+
+        if (state == AvailabilityState.Unavailable)
+        {
+            result.Success.Should().BeFalse();
+            result.Errors.Should().ContainSingle().Which.Should().Contain(observation);
+            result.UnverifiedPermissions.Should().BeEmpty();
+        }
+        else
+        {
+            result.Success.Should().BeTrue();
+            result.Errors.Should().BeEmpty();
+            result.UnverifiedPermissions.Should().ContainSingle().Which.Should().Contain(observation);
+        }
+    }
+
     private static GitHubEnvironment CreateEnvironment(
         IReadOnlyList<string>? priorityNames = null,
-        IReadOnlyList<string>? statusNames = null)
+        IReadOnlyList<string>? statusNames = null,
+        string priorityFieldId = "42")
     {
         var evidence = new[] { new ReadEvidence("test", "Configuration was read.") };
         var priorities = priorityNames ?? ["Urgent", "High", "Medium", "Low"];
@@ -92,7 +143,7 @@ public class PreflightTests
                     GitHubFieldOption.Available("feature", "Feature", evidence)
                 ]),
             NativePriority = new GitHubFieldContext(
-                GitHubField.Available("priority", "Priority"),
+                GitHubField.Available(priorityFieldId, "Priority"),
                 priorities.Select((name, index) =>
                     GitHubFieldOption.Available($"priority-{index}", name, evidence)).ToArray()),
             Status = new GitHubFieldContext(

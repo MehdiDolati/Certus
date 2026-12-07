@@ -15,9 +15,10 @@ public interface IGitHubReadClient
         string repository,
         string project,
         CancellationToken cancellationToken = default);
-    Task<ReadResult<IReadOnlyList<ProjectItem>>> DiscoverProjectItemsAsync(
-        string repository,
-        string project,
+    Task<ReadResult<IssueProjectState>> ReadIssueProjectStateAsync(
+        string projectId,
+        string issueNodeId,
+        string statusFieldId,
         CancellationToken cancellationToken = default);
     Task<ReadResult<IReadOnlyList<GitHubIssue>>> ReadSubIssuesAsync(
         string repository,
@@ -26,9 +27,10 @@ public interface IGitHubReadClient
     Task<ReadResult<LiveIssueState>> GetLiveIssueStateAsync(
         string repository,
         int issueNumber,
+        long? nativePriorityFieldId,
         CancellationToken cancellationToken = default);
     Task<ReadResult<GitHubReadCapabilities>> DiscoverReadCapabilitiesAsync(
         string repository,
-        string project,
+        GitHubEnvironment environment,
         CancellationToken cancellationToken = default);
 }

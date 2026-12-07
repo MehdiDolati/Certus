@@ -26,8 +26,19 @@ public sealed class ImportReport
         foreach (var item in Items)
         {
             var number = item.ExistingIssue is null ? string.Empty : $" #{item.ExistingIssue.Number}";
+            var link = item.IssueUrl is null ? string.Empty : $" ({item.IssueUrl})";
             var cause = string.IsNullOrWhiteSpace(item.FailureCause) ? string.Empty : $" - {item.FailureCause}";
-            lines.Add($"{item.Classification} {item.Item.Id}{number}{cause}");
+            var sideEffects = new List<string>(2);
+            if (item.IssueCreatedThisRun)
+            {
+                sideEffects.Add("Issue created");
+            }
+            if (item.YamlMappingPersistedThisRun)
+            {
+                sideEffects.Add("YAML mapping saved");
+            }
+            var effects = sideEffects.Count == 0 ? string.Empty : $" [Side effects: {string.Join("; ", sideEffects)}]";
+            lines.Add($"{item.Classification} {item.Item.Id}{number}{link}{cause}{effects}");
         }
 
         if (!string.IsNullOrEmpty(ConfirmationOutcome))
