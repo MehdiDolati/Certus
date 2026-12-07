@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Certus.BacklogImporter.GitHub;
+using Certus.BacklogImporter.Models;
 using FluentAssertions;
 
 namespace Certus.BacklogImporter.Tests.GitHub;
@@ -17,23 +18,73 @@ public class ReadClientTests
 
         var environment = await client.DiscoverEnvironmentAsync("MehdiDolati/Certus", "Certus");
 
-        environment.Outcome.Should().Be(Certus.BacklogImporter.Models.ReadOutcome.Found);
+        environment.Outcome.Should().Be(ReadOutcome.Found);
         environment.Value!.ProjectId.Should().Be("PVT_user");
+    }
+
+    [Fact]
+    public async Task DiscoverEnvironment_UserOwnedProject_Should_ReadFieldsAndPassPreflight()
+    {
+        var requests = new List<IReadOnlyList<string>>();
+        var client = CreateClient(
+            (_, _) => Task.FromResult(Page("User", [("PVT_user", "Backlog Importer Test")], false, null)),
+            requests);
+
+        var result = await client.DiscoverEnvironmentAsync(
+            "MehdiDolati/backlog-importer-test",
+            "Backlog Importer Test");
+
+        result.Outcome.Should().Be(ReadOutcome.Found);
+        var environment = result.Value!;
+        environment.IssueTypes.Options.Should().ContainSingle(option =>
+            option.Name == "Epic" &&
+            option.Id == "IT_epic" &&
+            option.Availability == OptionAvailability.Available);
+        environment.IssueTypes.Options.Should().ContainSingle(option =>
+            option.Name == "Feature" &&
+            option.Id == "IT_feature" &&
+            option.Availability == OptionAvailability.Available);
+        environment.IssueTypes.Options.Should().ContainSingle(option =>
+            option.Name == "Task" &&
+            option.Availability == OptionAvailability.Disabled);
+        environment.NativePriority.Field.Id.Should().Be("42");
+        environment.NativePriority.Options.Should().ContainSingle(option =>
+            option.Name == "High" && option.Id == "202");
+        environment.Status.Field.Id.Should().Be("PVTF_status");
+        environment.Status.Options.Should().ContainSingle(option =>
+            option.Name == "Backlog" && option.Id == "PVTFO_backlog");
+        Preflight.Validate(environment, authenticated: true, repositoryAccessible: true).Success
+            .Should().BeTrue();
+        requests.Should().Contain(arguments =>
+            arguments.Contains("user/issue-types") &&
+            arguments.Contains("X-GitHub-Api-Version: 2026-03-10"));
+        requests.Should().Contain(arguments =>
+            arguments.Contains("user/issue-fields") &&
+            arguments.Contains("X-GitHub-Api-Version: 2026-03-10"));
+        requests.Should().Contain(arguments =>
+            arguments.Count > 1 &&
+            arguments[1] == "graphql" &&
+            arguments.Any(argument => argument.Contains("node(id:$projectId)", StringComparison.Ordinal)));
     }
 
     [Fact]
     public async Task DiscoverEnvironment_OrganizationOwnedProject_Should_ReturnExactProject()
     {
+        var requests = new List<IReadOnlyList<string>>();
         var client = CreateClient((_, _) => Task.FromResult(Page(
             "Organization",
             [("PVT_org", "Certus")],
             false,
-            null)));
+            null)), requests);
 
         var environment = await client.DiscoverEnvironmentAsync("CertusOrg/Certus", "Certus");
 
-        environment.Outcome.Should().Be(Certus.BacklogImporter.Models.ReadOutcome.Found);
+        environment.Outcome.Should().Be(ReadOutcome.Found);
         environment.Value!.ProjectId.Should().Be("PVT_org");
+        requests.Should().Contain(arguments =>
+            arguments.Contains("orgs/CertusOrg/issue-types"));
+        requests.Should().Contain(arguments =>
+            arguments.Contains("orgs/CertusOrg/issue-fields"));
     }
 
     [Fact]
@@ -47,7 +98,7 @@ public class ReadClientTests
 
         var environment = await client.DiscoverEnvironmentAsync("MehdiDolati/Certus", "Certus");
 
-        environment.Outcome.Should().Be(Certus.BacklogImporter.Models.ReadOutcome.Found);
+        environment.Outcome.Should().Be(ReadOutcome.Found);
         environment.Value!.ProjectId.Should().Be("PVT_exact");
     }
 
@@ -62,7 +113,7 @@ public class ReadClientTests
 
         var environment = await client.DiscoverEnvironmentAsync("MehdiDolati/Certus", "Certus");
 
-        environment.Outcome.Should().Be(Certus.BacklogImporter.Models.ReadOutcome.NotFound);
+        environment.Outcome.Should().Be(ReadOutcome.NotFound);
         environment.Value.Should().BeNull();
     }
 
@@ -77,7 +128,7 @@ public class ReadClientTests
 
         var environment = await client.DiscoverEnvironmentAsync("MehdiDolati/Certus", "Certus");
 
-        environment.Outcome.Should().Be(Certus.BacklogImporter.Models.ReadOutcome.Ambiguous);
+        environment.Outcome.Should().Be(ReadOutcome.Ambiguous);
         environment.Value.Should().BeNull();
     }
 
@@ -85,39 +136,114 @@ public class ReadClientTests
     public async Task DiscoverEnvironment_ProjectAfterFirstPage_Should_ContinueUsingEndCursor()
     {
         var requests = new List<IReadOnlyList<string>>();
-        var client = CreateClient((arguments, _) =>
-        {
-            requests.Add(arguments);
-            return Task.FromResult(requests.Count == 1
+        var projectPageCount = 0;
+        var client = CreateClient((_, _) =>
+            Task.FromResult(++projectPageCount == 1
                 ? Page("User", [("PVT_other", "Other")], true, "next-page")
-                : Page("User", [("PVT_later", "Certus")], false, null));
-        });
+                : Page("User", [("PVT_later", "Certus")], false, null)),
+            requests);
 
         var environment = await client.DiscoverEnvironmentAsync("MehdiDolati/Certus", "Certus");
 
-        environment.Outcome.Should().Be(Certus.BacklogImporter.Models.ReadOutcome.Found);
+        environment.Outcome.Should().Be(ReadOutcome.Found);
         environment.Value!.ProjectId.Should().Be("PVT_later");
-        requests.Should().HaveCount(2);
-        requests[0].Single(argument => argument.StartsWith("query=", StringComparison.Ordinal))
+        var projectRequests = requests
+            .Where(arguments => arguments.Any(argument =>
+                argument.StartsWith("query=", StringComparison.Ordinal) &&
+                argument.Contains("repositoryOwner", StringComparison.Ordinal)))
+            .ToArray();
+        projectRequests.Should().HaveCount(2);
+        projectRequests[0].Single(argument => argument.StartsWith("query=", StringComparison.Ordinal))
             .Should().Contain("... on User")
             .And.Contain("... on Organization")
             .And.Contain("pageInfo")
             .And.NotContain("$project");
-        requests[1].Should().Contain("after=next-page");
-        requests.Should().OnlyContain(arguments =>
+        projectRequests[1].Should().Contain("after=next-page");
+        projectRequests.Should().OnlyContain(arguments =>
             arguments.Count >= 2 &&
             arguments[0] == "api" &&
             arguments[1] == "graphql");
-        requests.SelectMany(arguments => arguments)
+        projectRequests.SelectMany(arguments => arguments)
             .Should().NotContain("--method");
-        requests.SelectMany(arguments => arguments)
+        projectRequests.SelectMany(arguments => arguments)
             .Where(argument => argument.StartsWith("query=", StringComparison.Ordinal))
             .Should().OnlyContain(argument => !argument.Contains("mutation", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task DiscoverEnvironment_MissingConfiguration_Should_RemainUnavailableAndFailPreflight()
+    {
+        var client = CreateClient(
+            (_, _) => Task.FromResult(Page("User", [("PVT_user", "Certus")], false, null)),
+            issueTypesJson: "[]",
+            issueFieldsJson: "[]",
+            projectFieldsJson: ProjectFields(includeStatus: false));
+
+        var result = await client.DiscoverEnvironmentAsync("MehdiDolati/Certus", "Certus");
+
+        result.Outcome.Should().Be(ReadOutcome.Found);
+        result.Value!.IssueTypes.Options.Should().BeEmpty();
+        result.Value.NativePriority.Field.Availability.Should().Be(AvailabilityState.Unavailable);
+        result.Value.Status.Field.Availability.Should().Be(AvailabilityState.Unavailable);
+        var preflight = Preflight.Validate(result.Value, authenticated: true, repositoryAccessible: true);
+        preflight.Success.Should().BeFalse();
+        preflight.Errors.Should().Contain(error => error.Contains("Issue Types"));
+        preflight.Errors.Should().Contain(error => error.Contains("Native Priority"));
+        preflight.Errors.Should().Contain(error => error.Contains("Project Status"));
+    }
+
+    [Fact]
+    public async Task DiscoverEnvironment_IssueFieldReadFailure_Should_ReturnApiFailure()
+    {
+        var client = CreateClient(
+            (_, _) => Task.FromResult(Page("User", [("PVT_user", "Certus")], false, null)),
+            failIssueFields: true);
+
+        var result = await client.DiscoverEnvironmentAsync("MehdiDolati/Certus", "Certus");
+
+        result.Outcome.Should().Be(ReadOutcome.ApiFailure);
+        result.Message.Should().Contain("Issue Fields permission");
+    }
+
     private static GitHubReadClient CreateClient(
-        Func<IReadOnlyList<string>, CancellationToken, Task<string>> runGhAsync) =>
-        new(runGhAsync);
+        Func<IReadOnlyList<string>, CancellationToken, Task<string>> projectPage,
+        List<IReadOnlyList<string>>? requests = null,
+        string? issueTypesJson = null,
+        string? issueFieldsJson = null,
+        string? projectFieldsJson = null,
+        bool failIssueFields = false) =>
+        new(async (arguments, cancellationToken) =>
+        {
+            requests?.Add(arguments);
+            if (arguments.Any(argument =>
+                argument.EndsWith("issue-types", StringComparison.Ordinal)))
+            {
+                return issueTypesJson ?? IssueTypes();
+            }
+            if (arguments.Any(argument =>
+                argument.EndsWith("issue-fields", StringComparison.Ordinal)))
+            {
+                if (failIssueFields)
+                {
+                    throw new InvalidOperationException("Issue Fields permission is missing.");
+                }
+                return issueFieldsJson ?? IssueFields();
+            }
+
+            var query = arguments.FirstOrDefault(argument =>
+                argument.StartsWith("query=", StringComparison.Ordinal));
+            if (query?.Contains("repositoryOwner", StringComparison.Ordinal) == true)
+            {
+                return await projectPage(arguments, cancellationToken);
+            }
+            if (query?.Contains("node(id:$projectId)", StringComparison.Ordinal) == true)
+            {
+                return projectFieldsJson ?? ProjectFields();
+            }
+
+            throw new InvalidOperationException(
+                $"Unexpected mocked gh request: {string.Join(" ", arguments)}");
+        });
 
     private static string Page(
         string ownerType,
@@ -139,4 +265,66 @@ public class ReadClientTests
                 }
             }
         });
+
+    private static string IssueTypes() =>
+        JsonSerializer.Serialize(new[]
+        {
+            new { node_id = "IT_epic", name = "Epic", is_enabled = true },
+            new { node_id = "IT_feature", name = "Feature", is_enabled = true },
+            new { node_id = "IT_task", name = "Task", is_enabled = false }
+        });
+
+    private static string IssueFields() =>
+        JsonSerializer.Serialize(new[]
+        {
+            new
+            {
+                id = 42,
+                name = "Priority",
+                data_type = "single_select",
+                options = new[]
+                {
+                    new { id = 201, name = "Urgent" },
+                    new { id = 202, name = "High" },
+                    new { id = 203, name = "Medium" },
+                    new { id = 204, name = "Low" }
+                }
+            }
+        });
+
+    private static string ProjectFields(bool includeStatus = true)
+    {
+        object[] nodes = includeStatus
+            ? [
+                new
+                {
+                    id = "PVTF_status",
+                    name = "Status",
+                    options = new[]
+                    {
+                        new { id = "PVTFO_backlog", name = "Backlog" },
+                        new { id = "PVTFO_ready", name = "Ready" },
+                        new { id = "PVTFO_progress", name = "In Progress" },
+                        new { id = "PVTFO_review", name = "In Review" },
+                        new { id = "PVTFO_done", name = "Done" },
+                        new { id = "PVTFO_canceled", name = "Canceled" }
+                    }
+                }
+            ]
+            : [];
+        return JsonSerializer.Serialize(new
+        {
+            data = new
+            {
+                node = new
+                {
+                    fields = new
+                    {
+                        nodes,
+                        pageInfo = new { hasNextPage = false, endCursor = (string?)null }
+                    }
+                }
+            }
+        });
+    }
 }

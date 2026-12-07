@@ -145,18 +145,24 @@ public sealed class ImportOrchestrator
                     metadata = new ImporterOperationMetadata();
                     issue = await _mutationClient.CreateIssueAsync(repository, item, IssueMapper.MapBody(item), cancellationToken);
                     metadata.IssueCreated = OperationState.Completed;
+                }
+
+                if (item.GitHub.IssueNumber is null)
+                {
                     try
                     {
                         _writer.ReplaceIssueNumber(backlogPath, item.Id, issue.Number);
                     }
                     catch (Exception persistenceException)
                     {
+                        var outcome = exact is null ? "created" : "rediscovered";
+                        var issueUrl = $"https://github.com/{repository}/issues/{issue.Number}";
                         report.Items.Add(new ImportPlanItem
                         {
                             Item = item,
                             ExistingIssue = issue,
                             Classification = ImportClassification.CONFLICT,
-                            FailureCause = $"Issue #{issue.Number} was created, but YAML Issue-number persistence failed: {persistenceException.Message}"
+                            FailureCause = $"Issue #{issue.Number} was {outcome}, but YAML Issue-number persistence failed: {persistenceException.Message} ({issueUrl})"
                         });
                         if (item.Type == BacklogItemType.Epic)
                         {
@@ -164,6 +170,10 @@ public sealed class ImportOrchestrator
                         }
                         continue;
                     }
+                }
+
+                if (exact is null)
+                {
                     await _mutationClient.UpdateIssueBodyAsync(
                         repository,
                         issue.Number,

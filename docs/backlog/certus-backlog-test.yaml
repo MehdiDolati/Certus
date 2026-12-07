@@ -1,0 +1,507 @@
+schema_version: 1
+product: Certus
+items:
+  - id: E1
+    type: Epic
+    title: Provide a dependable solo research workspace
+    description: Enable direct research-question entry and optional human-reviewed AI-assisted refinement that converges on the same downstream research workflow.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/feature-map.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: 1
+
+  - id: E1.1
+    type: Feature
+    title: Direct research-question entry
+    description: Create, list, retrieve, and view an already formulated research question without AI or external providers.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: E1
+    dependencies: []
+    source:
+      - docs/product/feature-map.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: null
+
+  - id: E1.2
+    type: Feature
+    title: Review a research question
+    description: Review, edit, and update the status of a saved research question while preserving the human-authored question.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: E1
+    dependencies:
+      - E1.1
+    source:
+      - docs/product/feature-map.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: null
+
+  - id: E1.3
+    type: Feature
+    title: AI-assisted idea refinement
+    description: Refine an idea, observation, question, or approved link or context into a proposed research question for individual human review before use.
+    priority: High
+    scope: high-priority-non-gating
+    status: Backlog
+    parent: E1
+    dependencies:
+      - E1.1
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/feature-map.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: null
+
+  - id: E2
+    type: Epic
+    title: Capture observations and manage hypotheses
+    description: Capture dated observations and linked, falsifiable hypotheses, preserving distinctions between evidence, assumptions, interpretations, and outcomes.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: 2
+
+  - id: E2.1
+    type: Feature
+    title: Record observations and hypotheses
+    description: Record observations and formulate linked hypotheses while keeping observation, assumption, interpretation, and hypothesis meanings distinct.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: E2
+    dependencies:
+      - E1.1
+    source:
+      - docs/product/feature-map.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: null
+
+  - id: E2.2
+    type: Feature
+    title: Review and update research propositions
+    description: Preserve human review, revision, rejection, deferral, and inconclusive states for observations and hypotheses with their rationale.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: E2
+    dependencies:
+      - E2.1
+    source:
+      - docs/product/feature-map.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: null
+
+  - id: E3
+    type: Epic
+    title: Register datasets and preserve provenance
+    description: Allow researchers to manually register datasets or external references and preserve provenance sufficient to identify data used in research.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: 3
+
+  - id: E3.1
+    type: Feature
+    title: Register datasets and references
+    description: Manually register a dataset or reference an external dataset with provenance sufficient to identify the data used by research.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: E3
+    dependencies: []
+    source:
+      - docs/product/feature-map.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: null
+
+  - id: E4
+    type: Epic
+    title: Plan experiments and record manual runs
+    description: Plan controlled tests and manually record execution, configuration, outputs, and results performed inside or outside Certus.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: 4
+
+  - id: E4.1
+    type: Feature
+    title: Plan and record a manual experiment
+    description: Define an experiment plan, link it to a hypothesis and dataset, and manually record external execution status, configuration, outputs, and results.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: E4
+    dependencies:
+      - E2.1
+      - E3.1
+    source:
+      - docs/product/feature-map.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: null
+
+  - id: E5
+    type: Epic
+    title: Evaluate evidence and record research decisions
+    description: Link evidence to research, distinguish results and interpretation, and preserve human decisions and rationales including negative and inconclusive outcomes.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: 5
+
+  - id: E5.1
+    type: Feature
+    title: Link evidence and assess limitations
+    description: Link manually supplied evidence to an experiment or hypothesis and preserve observations, interpretations, assumptions, limitations, and provenance.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: E5
+    dependencies:
+      - E2.1
+      - E4.1
+    source:
+      - docs/product/feature-map.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: null
+
+  - id: E5.2
+    type: Feature
+    title: Record a human research decision
+    description: Record accepted, rejected, inconclusive, or needs-more-evidence decisions together with human rationale.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: E5
+    dependencies:
+      - E5.1
+    source:
+      - docs/product/feature-map.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: null
+
+  - id: E6
+    type: Epic
+    title: Define strategy candidates and versions
+    description: Represent strategy candidates and specification versions with links to their supporting research, experiments, evidence, and decisions.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: 6
+
+  - id: E6.1
+    type: Feature
+    title: Register and version strategy candidates
+    description: Register a strategy candidate and maintain candidate or strategy specification versions linked to supporting research and evidence.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: E6
+    dependencies:
+      - E5.2
+    source:
+      - docs/product/feature-map.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: null
+
+  - id: E7
+    type: Epic
+    title: Search and navigate research history
+    description: Provide basic listing and navigation across linked research records, including rejected and inconclusive work, without advanced or AI-based search.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: 7
+
+  - id: E7.1
+    type: Feature
+    title: Navigate linked research history
+    description: List and follow links from questions through observations, hypotheses, datasets, experiments, evidence, decisions, and strategy candidates or versions.
+    priority: High
+    scope: mandatory-release-1
+    status: Backlog
+    parent: E7
+    dependencies:
+      - E1.1
+      - E2.1
+      - E3.1
+      - E4.1
+      - E5.1
+      - E5.2
+      - E6.1
+    source:
+      - docs/product/feature-map.md
+      - docs/product/release-1-scope.md
+    github:
+      issue_number: null
+
+  - id: E8
+    type: Epic
+    title: Standardize StrategyQuant X result submission
+    description: Bring externally produced StrategyQuant X reports into a consistent, traceable manual research record when demonstrated usage justifies the workflow.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/feature-map.md
+    github:
+      issue_number: 8
+
+  - id: E8.1
+    type: Feature
+    title: Submit external tool results manually
+    description: Submit externally produced StrategyQuant X reports and configuration through a provenance-preserving manual record.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: E8
+    dependencies:
+      - E3.1
+      - E4.1
+      - E5.1
+    source:
+      - docs/product/feature-map.md
+    github:
+      issue_number: 15
+
+  - id: E9
+    type: Epic
+    title: Govern strategy lifecycle transitions
+    description: Define evidence-based strategy states and preserve approvals, rejections, deferrals, and rollbacks before later operational promotion.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/feature-map.md
+    github:
+      issue_number: 9
+
+  - id: E9.1
+    type: Feature
+    title: Record strategy lifecycle and approval history
+    description: Define strategy lifecycle states and preserve evidence-based human approval, rejection, deferral, rollback, and responsible-human decisions.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: E9
+    dependencies:
+      - E5.2
+      - E6.1
+    source:
+      - docs/product/feature-map.md
+    github:
+      issue_number: 16
+
+  - id: E10
+    type: Epic
+    title: Extend bounded AI research assistance
+    description: Assist with defined research tasks after the manual workflow while preserving human review and traceable evidence.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/feature-map.md
+    github:
+      issue_number: 10
+
+  - id: E10.1
+    type: Feature
+    title: Assist with selected bounded research tasks
+    description: Summarize approved research records, propose hypotheses for human review, or analyze submitted results with traceable evidence and limitations.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: E10
+    dependencies:
+      - E2.1
+      - E4.1
+      - E5.1
+    source:
+      - docs/product/feature-map.md
+    github:
+      issue_number: 17
+
+  - id: E11
+    type: Epic
+    title: Integrate Forex market-data providers
+    description: Acquire Forex data through replaceable provider adapters while retaining source, configuration, and provenance.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/feature-map.md
+    github:
+      issue_number: 11
+
+  - id: E11.1
+    type: Feature
+    title: Acquire Forex data through provider adapters
+    description: Import Forex data through replaceable provider contracts while retaining source, configuration, and provenance.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: E11
+    dependencies:
+      - E3.1
+    source:
+      - docs/product/feature-map.md
+    github:
+      issue_number: 18
+
+  - id: E13
+    type: Epic
+    title: Observe paper-trading and operational behavior
+    description: Observe approved strategies in a non-live environment and preserve operational feedback for later research and review.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/feature-map.md
+    github:
+      issue_number: 12
+
+  - id: E13.1
+    type: Feature
+    title: Register and observe a paper deployment
+    description: Register a paper deployment and record positions, performance, execution quality, and operational status.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: E13
+    dependencies:
+      - E6.1
+      - E9.1
+    source:
+      - docs/product/feature-map.md
+    github:
+      issue_number: 19
+
+  - id: E14
+    type: Epic
+    title: Govern production execution and capital changes
+    description: Provide authorized, auditable controls for later production deployment, capital changes, risk changes, rollback, and retirement.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/feature-map.md
+    github:
+      issue_number: 13
+
+  - id: E14.1
+    type: Feature
+    title: Authorize and record production operations
+    description: Record authorized deployment, broker integration, capital changes, risk changes, rollback, incident response, and retirement.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: E14
+    dependencies:
+      - E9.1
+      - E13.1
+    source:
+      - docs/product/feature-map.md
+    github:
+      issue_number: 20
+
+  - id: E15
+    type: Epic
+    title: Manage improvement proposals
+    description: Capture, evaluate, approve, implement, and learn from human-supervised improvements to processes or components.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: null
+    dependencies: []
+    source:
+      - docs/product/epic-roadmap.md
+      - docs/product/feature-map.md
+    github:
+      issue_number: 14
+
+  - id: E15.1
+    type: Feature
+    title: Record and evaluate improvement proposals
+    description: Link a human-supervised improvement proposal to evidence, expected outcomes, evaluation criteria, implementation, results, and lessons.
+    priority: null
+    scope: later-release
+    status: Backlog
+    parent: E15
+    dependencies: []
+    source:
+      - docs/product/feature-map.md
+    github:
+      issue_number: 21

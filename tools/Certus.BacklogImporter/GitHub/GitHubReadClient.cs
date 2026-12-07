@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Certus.BacklogImporter.Models;
 
@@ -6,7 +7,10 @@ namespace Certus.BacklogImporter.GitHub;
 
 public sealed class GitHubReadClient : IGitHubReadClient
 {
+    private const string GitHubRestApiVersion = "2026-03-10";
     private readonly Func<IReadOnlyList<string>, CancellationToken, Task<string>> _runGhAsync;
+
+    private sealed record DiscoveredProject(string Id, string OwnerType);
 
     public GitHubReadClient()
         : this(RunGhAsync)
@@ -158,7 +162,7 @@ public sealed class GitHubReadClient : IGitHubReadClient
         return result;
     }
 
-    private async Task<GitHubEnvironment?> DiscoverEnvironmentLegacyAsync(
+    private async Task<DiscoveredProject?> DiscoverProjectLegacyAsync(
         string repository,
         string project,
         CancellationToken cancellationToken)
@@ -167,6 +171,7 @@ public sealed class GitHubReadClient : IGitHubReadClient
         var query = $$"""
             query($login:String!,$after:String) {
               repositoryOwner(login:$login) {
+                __typename
                 ... on User {
                   projectsV2(first:100,after:$after) {
                     nodes { id title }
@@ -183,6 +188,7 @@ public sealed class GitHubReadClient : IGitHubReadClient
             }
             """;
         var matches = new List<string>();
+            string? ownerType = null;
         string? cursor = null;
         var hasNextPage = true;
         while (hasNextPage)
@@ -211,6 +217,14 @@ public sealed class GitHubReadClient : IGitHubReadClient
                 return null;
             }
 
+            var currentOwnerType = repositoryOwner.GetProperty("__typename").GetString()
+                ?? throw new InvalidDataException("The Project owner did not include its type.");
+            if (ownerType is not null &&
+                !string.Equals(ownerType, currentOwnerType, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("The Project owner type changed while reading Project pages.");
+            }
+            ownerType = currentOwnerType;
             var connection = repositoryOwner.GetProperty("projectsV2");
             foreach (var node in connection.GetProperty("nodes").EnumerateArray())
             {
@@ -236,20 +250,9 @@ public sealed class GitHubReadClient : IGitHubReadClient
         return matches.Count switch
         {
             0 => null,
-            1 => new GitHubEnvironment
-            {
-                RepositoryId = repository,
-                ProjectId = matches[0],
-                Status = new GitHubFieldContext(
-                    GitHubField.Unknown("Status"),
-                    []),
-                IssueTypes = new GitHubFieldContext(
-                    GitHubField.Unknown("Issue Type"),
-                    []),
-                NativePriority = new GitHubFieldContext(
-                    GitHubField.Unknown("Priority"),
-                    [])
-            },
+            1 => new DiscoveredProject(
+                matches[0],
+                ownerType ?? throw new InvalidDataException("The Project owner type was not read.")),
             _ => throw new InvalidOperationException($"Multiple Projects named '{project}' were found for owner '{owner}'.")
         };
     }
@@ -261,14 +264,70 @@ public sealed class GitHubReadClient : IGitHubReadClient
     {
         try
         {
-            var environment = await DiscoverEnvironmentLegacyAsync(
+            var discoveredProject = await DiscoverProjectLegacyAsync(
                 repository,
                 project,
                 cancellationToken);
-            return environment is null
-                ? ReadResult<GitHubEnvironment>.NotFound(
-                    $"GitHub Project '{project}' was not found.")
-                : ReadResult<GitHubEnvironment>.Found(environment);
+            if (discoveredProject is null)
+            {
+                return ReadResult<GitHubEnvironment>.NotFound(
+                    $"GitHub Project '{project}' was not found.");
+            }
+
+            var owner = repository.Split('/', 2)[0];
+            var ownerPath = discoveredProject.OwnerType switch
+            {
+                "Organization" => $"orgs/{owner}",
+                "User" => "user",
+                _ => throw new InvalidDataException(
+                    $"Unsupported GitHub Project owner type '{discoveredProject.OwnerType}'.")
+            };
+            var issueTypesJson = await _runGhAsync(
+                [
+                    "api",
+                    "--header",
+                    $"X-GitHub-Api-Version: {GitHubRestApiVersion}",
+                    $"{ownerPath}/issue-types"
+                ],
+                cancellationToken);
+            var issueFieldsJson = await _runGhAsync(
+                [
+                    "api",
+                    "--header",
+                    $"X-GitHub-Api-Version: {GitHubRestApiVersion}",
+                    $"{ownerPath}/issue-fields"
+                ],
+                cancellationToken);
+            var projectFields = await ReadProjectFieldsAsync(
+                discoveredProject.Id,
+                cancellationToken);
+
+            var evidence = new[]
+            {
+                new ReadEvidence(
+                    $"gh api {ownerPath}/issue-types (API {GitHubRestApiVersion})",
+                    "Owner Issue Types were read successfully."),
+                new ReadEvidence(
+                    $"gh api {ownerPath}/issue-fields (API {GitHubRestApiVersion})",
+                    "Owner Issue Fields were read successfully."),
+                new ReadEvidence(
+                    "GitHub GraphQL ProjectV2.fields",
+                    "Project fields and single-select options were read successfully.")
+            };
+            var issueTypes = ParseIssueTypes(issueTypesJson, evidence.Take(1).ToArray());
+            var nativePriority = ParseNativePriority(issueFieldsJson, evidence.Skip(1).Take(1).ToArray());
+            var status = ParseProjectStatus(projectFields, evidence.Skip(2).ToArray());
+            return ReadResult<GitHubEnvironment>.Found(new GitHubEnvironment
+            {
+                RepositoryId = repository,
+                ProjectId = discoveredProject.Id,
+                Status = status,
+                IssueTypes = new GitHubFieldContext(
+                    GitHubField.Unknown("Issue Type"),
+                    issueTypes),
+                NativePriority = nativePriority,
+                Evidence = evidence
+            });
         }
         catch (InvalidOperationException exception)
             when (exception.Message.Contains("Multiple Projects", StringComparison.Ordinal))
@@ -279,6 +338,178 @@ public sealed class GitHubReadClient : IGitHubReadClient
         {
             return ReadResult<GitHubEnvironment>.ApiFailure(exception.Message);
         }
+    }
+
+    private async Task<IReadOnlyList<JsonElement>> ReadProjectFieldsAsync(
+        string projectId,
+        CancellationToken cancellationToken)
+    {
+        const string query = """
+            query($projectId:ID!,$after:String) {
+              node(id:$projectId) {
+                ... on ProjectV2 {
+                  fields(first:100,after:$after) {
+                    nodes {
+                      ... on ProjectV2SingleSelectField {
+                        id
+                        name
+                        options { id name }
+                      }
+                    }
+                    pageInfo { endCursor hasNextPage }
+                  }
+                }
+              }
+            }
+            """;
+        var result = new List<JsonElement>();
+        string? cursor = null;
+        var hasNextPage = true;
+        while (hasNextPage)
+        {
+            var arguments = new List<string>
+            {
+                "api",
+                "graphql",
+                "-f",
+                $"query={query}",
+                "-f",
+                $"projectId={projectId}"
+            };
+            if (cursor is not null)
+            {
+                arguments.Add("-f");
+                arguments.Add($"after={cursor}");
+            }
+
+            var json = await _runGhAsync(arguments, cancellationToken);
+            using var document = JsonDocument.Parse(json);
+            var data = document.RootElement.GetProperty("data");
+            if (!data.TryGetProperty("node", out var projectNode) ||
+                projectNode.ValueKind == JsonValueKind.Null)
+            {
+                throw new InvalidDataException("GitHub did not return the discovered Project.");
+            }
+            var fields = projectNode.GetProperty("fields");
+            result.AddRange(fields.GetProperty("nodes").EnumerateArray()
+                .Select(field => field.Clone()));
+
+            var pageInfo = fields.GetProperty("pageInfo");
+            hasNextPage = pageInfo.GetProperty("hasNextPage").GetBoolean();
+            cursor = pageInfo.GetProperty("endCursor").ValueKind == JsonValueKind.Null
+                ? null
+                : pageInfo.GetProperty("endCursor").GetString();
+            if (hasNextPage && string.IsNullOrEmpty(cursor))
+            {
+                throw new InvalidDataException("GitHub indicated another Project field page without an end cursor.");
+            }
+        }
+
+        return result;
+    }
+
+    private static IReadOnlyList<GitHubFieldOption> ParseIssueTypes(
+        string json,
+        IReadOnlyList<ReadEvidence> evidence)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidDataException("GitHub Issue Type response was not an array.");
+        }
+
+        return document.RootElement.EnumerateArray()
+            .Select(issueType =>
+            {
+                var id = issueType.GetProperty("node_id").GetString()
+                    ?? throw new InvalidDataException("A GitHub Issue Type did not include a node ID.");
+                var name = issueType.GetProperty("name").GetString()
+                    ?? throw new InvalidDataException("A GitHub Issue Type did not include a name.");
+                var enabled = issueType.GetProperty("is_enabled").GetBoolean();
+                return enabled
+                    ? GitHubFieldOption.Available(id, name, evidence)
+                    : GitHubFieldOption.Disabled(id, name, evidence);
+            })
+            .ToArray();
+    }
+
+    private static GitHubFieldContext ParseNativePriority(
+        string json,
+        IReadOnlyList<ReadEvidence> evidence)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidDataException("GitHub Issue Field response was not an array.");
+        }
+
+        var matches = document.RootElement.EnumerateArray()
+            .Where(field =>
+                field.TryGetProperty("name", out var name) &&
+                string.Equals(name.GetString(), "Priority", StringComparison.Ordinal))
+            .ToArray();
+        if (matches.Length > 1)
+        {
+            throw new InvalidDataException("Multiple owner Issue Fields named 'Priority' were returned.");
+        }
+        if (matches.Length == 0 ||
+            !matches[0].TryGetProperty("data_type", out var dataType) ||
+            !string.Equals(dataType.GetString(), "single_select", StringComparison.Ordinal))
+        {
+            return new GitHubFieldContext(GitHubField.Unavailable("Priority"), []);
+        }
+
+        var priority = matches[0];
+        var id = priority.GetProperty("id").GetInt64().ToString(CultureInfo.InvariantCulture);
+        var options = priority.GetProperty("options").EnumerateArray()
+            .Select(option =>
+            {
+                var optionId = option.GetProperty("id").GetInt64()
+                    .ToString(CultureInfo.InvariantCulture);
+                var name = option.GetProperty("name").GetString()
+                    ?? throw new InvalidDataException("A native Priority option did not include a name.");
+                return GitHubFieldOption.Available(optionId, name, evidence);
+            })
+            .ToArray();
+        return new GitHubFieldContext(
+            GitHubField.Available(id, "Priority"),
+            options);
+    }
+
+    private static GitHubFieldContext ParseProjectStatus(
+        IReadOnlyList<JsonElement> projectFields,
+        IReadOnlyList<ReadEvidence> evidence)
+    {
+        var matches = projectFields
+            .Where(field =>
+                field.TryGetProperty("name", out var name) &&
+                string.Equals(name.GetString(), "Status", StringComparison.Ordinal))
+            .ToArray();
+        if (matches.Length > 1)
+        {
+            throw new InvalidDataException("Multiple single-select Project fields named 'Status' were returned.");
+        }
+        if (matches.Length == 0)
+        {
+            return new GitHubFieldContext(GitHubField.Unavailable("Status"), []);
+        }
+
+        var status = matches[0];
+        var id = status.GetProperty("id").GetString()
+            ?? throw new InvalidDataException("The Project Status field did not include an ID.");
+        var options = status.GetProperty("options").EnumerateArray()
+            .Select(option =>
+            {
+                var optionId = option.GetProperty("id").GetString()
+                    ?? throw new InvalidDataException("A Project Status option did not include an ID.");
+                var name = option.GetProperty("name").GetString()
+                    ?? throw new InvalidDataException("A Project Status option did not include a name.");
+                return GitHubFieldOption.Available(optionId, name, evidence);
+            })
+            .ToArray();
+        return new GitHubFieldContext(
+            GitHubField.Available(id, "Status"),
+            options);
     }
 
     public async Task<ReadResult<IReadOnlyList<ProjectItem>>> DiscoverProjectItemsAsync(

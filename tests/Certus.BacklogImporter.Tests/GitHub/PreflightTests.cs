@@ -7,6 +7,32 @@ namespace Certus.BacklogImporter.Tests.GitHub;
 public class PreflightTests
 {
     [Fact]
+    public void Preflight_MissingSupportedPriorityOption_Should_Fail()
+    {
+        var result = Preflight.Validate(
+            CreateEnvironment(
+                priorityNames: ["High", "Medium", "Low"]),
+            authenticated: true,
+            repositoryAccessible: true);
+
+        result.Success.Should().BeFalse();
+        result.Errors.Should().Contain(error => error.Contains("Native Priority options"));
+    }
+
+    [Fact]
+    public void Preflight_MissingSupportedProjectStatusOption_Should_Fail()
+    {
+        var result = Preflight.Validate(
+            CreateEnvironment(
+                statusNames: ["Backlog", "Ready", "In Progress", "In Review", "Done"]),
+            authenticated: true,
+            repositoryAccessible: true);
+
+        result.Success.Should().BeFalse();
+        result.Errors.Should().Contain(error => error.Contains("Project Status options"));
+    }
+
+    [Fact]
     public void Preflight_UnavailableSubIssueCapability_Should_Fail()
     {
         var evidence = Array.Empty<ReadEvidence>();
@@ -48,5 +74,31 @@ public class PreflightTests
 
         result.Success.Should().BeFalse();
         result.Errors.Should().Contain(error => error.Contains("Repository mutation"));
+    }
+
+    private static GitHubEnvironment CreateEnvironment(
+        IReadOnlyList<string>? priorityNames = null,
+        IReadOnlyList<string>? statusNames = null)
+    {
+        var evidence = new[] { new ReadEvidence("test", "Configuration was read.") };
+        var priorities = priorityNames ?? ["Urgent", "High", "Medium", "Low"];
+        var statuses = statusNames ?? ["Backlog", "Ready", "In Progress", "In Review", "Done", "Canceled"];
+        return new GitHubEnvironment
+        {
+            IssueTypes = new GitHubFieldContext(
+                GitHubField.Unknown("Issue Type"),
+                [
+                    GitHubFieldOption.Available("epic", "Epic", evidence),
+                    GitHubFieldOption.Available("feature", "Feature", evidence)
+                ]),
+            NativePriority = new GitHubFieldContext(
+                GitHubField.Available("priority", "Priority"),
+                priorities.Select((name, index) =>
+                    GitHubFieldOption.Available($"priority-{index}", name, evidence)).ToArray()),
+            Status = new GitHubFieldContext(
+                GitHubField.Available("status", "Status"),
+                statuses.Select((name, index) =>
+                    GitHubFieldOption.Available($"status-{index}", name, evidence)).ToArray())
+        };
     }
 }

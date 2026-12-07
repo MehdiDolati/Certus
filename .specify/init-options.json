@@ -1,9 +1,9 @@
 {
-  "ai": "copilot",
+  "ai": "zcode",
   "ai_skills": true,
   "feature_numbering": "sequential",
   "here": true,
-  "integration": "copilot",
+  "integration": "zcode",
   "script": "ps",
   "speckit_version": "1.4.5"
 }

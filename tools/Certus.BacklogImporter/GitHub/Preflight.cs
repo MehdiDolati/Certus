@@ -6,6 +6,10 @@ public sealed record PreflightResult(bool Success, IReadOnlyList<string> Errors,
 
 public static class Preflight
 {
+    private static readonly string[] RequiredPriorities = ["Urgent", "High", "Medium", "Low"];
+    private static readonly string[] RequiredStatuses =
+        ["Backlog", "Ready", "In Progress", "In Review", "Done", "Canceled"];
+
     public static PreflightResult Validate(
         GitHubEnvironment? environment,
         bool authenticated,
@@ -41,9 +45,17 @@ public static class Preflight
             {
                 errors.Add("Native Priority field is unavailable.");
             }
+            else if (!HasAvailableOptions(environment.NativePriority.Options, RequiredPriorities))
+            {
+                errors.Add("Native Priority options are unavailable or incomplete.");
+            }
             if (environment.Status.Options.Count == 0)
             {
                 errors.Add("Project Status options are unavailable.");
+            }
+            else if (!HasAvailableOptions(environment.Status.Options, RequiredStatuses))
+            {
+                errors.Add("Project Status options do not include every supported backlog status.");
             }
         }
         if (capabilities is not null)
@@ -66,4 +78,11 @@ public static class Preflight
         }
         return new(errors.Count == 0, errors, environment);
     }
+
+    private static bool HasAvailableOptions(
+        IReadOnlyList<GitHubFieldOption> options,
+        IReadOnlyCollection<string> requiredNames) =>
+        requiredNames.All(requiredName => options.Any(option =>
+            option.Name == requiredName &&
+            option.Availability == OptionAvailability.Available));
 }
