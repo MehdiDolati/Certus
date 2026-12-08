@@ -46,14 +46,26 @@ dotnet run --project src/Certus.Dashboard/ --launch-profile http
 
 ## 3. Verify degraded cases and presentation
 
-- **AC-003 and AC-009**: Reuse the isolated repository failure checks from step 1 and verify Dashboard error states in an isolated test host. A failed save is not confirmed, and a failed list or detail load is not displayed as absence. A committed save followed by a failed list refresh still gets a save confirmation and a separate list error. Use test doubles; do not interrupt a shared database. The existing Component suite is diagnostic only until the bUnit version mismatch in the [plan](./plan.md#constitution-check) is resolved.
-- **AC-004**: Step 2 exercises the unconfigured condition. Repeat all four manual actions with the normal unavailable-agent fallback and with a configured recording test adapter that would fail on invocation. Verify both flows succeed, the adapter receives zero calls, and no question text is forwarded. Do not select the assisted-refinement action or connect to a real provider. Use server-side counters rather than browser request logs alone. In a clean offline run, block unrelated external assets such as the current app shell's font stylesheet and verify that the manual workflow is still usable. The provider-sentinel check is planned coverage, not part of the baseline suite.
-- **AC-005, AC-007–AC-009 timing checks**: In an isolated test host, hold a list response pending while attempting to save, then hold a detail response pending while switching to a different known or missing reference. Complete the first detail request last. Require no overlapping operations on a shared context and render only the active reference's result or error. These are targeted checks, not already reproduced failures.
-- **Release 1 direction readiness**: Render the direct pages under both LTR and RTL direction using an isolated browser session. Confirm the form, navigation, pending and error feedback, and multiline English/Persian detail remain usable. Confirm direction does not change the question records. This is not a test of translation completeness.
+Use the [existing Playwright E2E project](../../tests/Certus.E2ETests/Certus.E2ETests.csproj) with an isolated loopback Dashboard host for controlled response delays and failures. Use test doubles rather than interrupting a shared database. Once the planned feature fixtures and cases exist, run:
+
+```powershell
+dotnet test tests/Certus.E2ETests/ --filter "FullyQualifiedName~ManualResearchQuestion"
+```
+
+Confirm the feature cases were discovered and executed. A run with no matching cases, an unavailable browser, or a failed test-host setup does not establish acceptance. These isolated tests do not replace the SQL Server process restart in step 2.
+
+- **AC-003 — failed save and retry**: Enter the sample from step 2 and inject a save failure before commit. Check that the error is distinct from success, nothing is written, and the raw draft text stays in the open form. Remove the fault and verify no retry starts on its own. Then explicitly submit the retained draft and verify exactly one record is saved with the same text.
+- **AC-005 — initial list load**: Hold the initial list request pending while opening the page. Enter and edit a draft; confirm **Save** is disabled with a visible loading explanation and no submission can start. Complete the initial list request successfully in one run and report a list error in another. In both cases the draft is unchanged, normal manual saving becomes available, and there is no queued or automatic save. Confirm an explicit submission can proceed after each outcome when storage is otherwise available.
+- **AC-009 — load failures**: Reuse the repository failure checks from step 1 and verify that failed list or detail loads show errors, not empty or missing results. A committed save followed by a failed list refresh still gets a save confirmation and a separate list error; this is not a failed-save retry case.
+- **AC-004 — no providers**: Repeat all four manual actions with the normal unavailable-agent fallback and with a configured recording test adapter that fails if invoked. In both runs observe each applicable server-side provider boundary, not just the recording adapter or browser request log. Require zero invocation attempts and no question text forwarded. Do not start assisted refinement, configure real credentials, or connect to a real provider. Block unrelated external browser assets during the offline check.
+- **AC-007–AC-009 — detail response order**: Hold a detail response pending while selecting a different known or missing reference. Arrange the earlier response to complete last. Only the active reference's result or error may be shown, with no overlapping operations against the same scoped context.
+- **Release 1 direction readiness**: Render the direct pages under both LTR and RTL. Confirm the form, navigation, loading and error feedback, and multiline English/Persian detail remain usable without changing stored questions. This is not a test of translation completeness.
 
 ## 4. Run the required pre-merge checks
 
-Reconcile the existing bUnit dependency with the constitution before declaring the repository compliant. After any test-first correction, run the full suite in CI order. Use the repository's [coverage settings](../../coverage.runsettings) to check the required Domain, Application, and Infrastructure coverage separately from the focused run.
+Before any production fix, record the [Test Mapping](../README.md#how-specs-map-to-tests), get the relevant tests approved, and verify that the targeted acceptance regression fails for the expected reason. Keep specification review separate from the results of running these tests. Reconcile the existing bUnit dependency in a separate change as documented in the [plan](./plan.md#constitution-check).
+
+After any test-first correction, run the full suite in CI order. Use the repository's [coverage settings](../../coverage.runsettings) to verify the required 100% Domain, Application, and Infrastructure coverage separately from the focused run.
 
 ```powershell
 dotnet test tests/Certus.Domain.Tests/
@@ -63,4 +75,4 @@ dotnet test tests/Certus.IntegrationTests/
 dotnet test tests/Certus.ArchitectureTests/
 ```
 
-Record the AC results and any skipped check. Mark a requirement verified only when its supporting automated or manual evidence passes; in particular, the no-provider and SQL Server restart checks must not be inferred from green SQLite tests alone.
+Record the AC results and any skipped check. Mark a requirement verified only when its supporting automated or manual evidence passes; do not infer provider independence or real process-restart durability from green SQLite tests alone.

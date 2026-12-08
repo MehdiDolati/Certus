@@ -14,6 +14,7 @@ The Research bounded context owns the existing `ResearchQuestion` aggregate. Thi
 
 ## Lifecycle and queries
 
+- **Open form**: The draft is transient form state, not a saved research record. It remains editable during the initial list load and stays intact after a failed save for manual retry. Neither event persists a separate draft or queues a save.
 - **Create**: Construct the aggregate only from valid text, add it to the existing repository, and commit it before reporting success. Invalid input does not create a record. A storage failure is not a successful save.
 - **List**: Read the saved rows newest first by `CreatedAt`, with one entry per ID. This slice does not specify tie ordering. A successful query with no rows returns an empty list, not a failure.
 - **Retrieve and view**: Look up the exact ID and show that record, or return not found if no row matches. A storage error remains distinct from a missing record. Reads do not modify the text, creation time, or identity.

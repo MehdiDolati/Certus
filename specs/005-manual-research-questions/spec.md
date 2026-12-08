@@ -12,6 +12,13 @@
 
 This specification defines the Release 1 acceptance scope for the direct workflow. It uses the same records and rules as the [existing Research Question specification](../002-research-question/spec.md); it does not introduce a second workflow or a separate collection.
 
+## Clarifications
+
+### Session 2026-12-08
+
+- Q: What should happen to the researcher’s entered text when Certus reports that their question was not saved? → A: Keep the exact text in the open form and allow a manual retry. Do not retry automatically.
+- Q: How should Certus handle saving a new question while the saved-question list is still loading when the page opens? → A: Keep the form editable, but disable Save and explain that the list is loading. Once the list loads or reports an error, allow a manual save. Do not save automatically.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Save an Already Formulated Question (Priority: P1)
@@ -26,7 +33,7 @@ As a researcher who has already formulated a question, I want to save my wording
 
 1. **AC-001 (FR-001, FR-002)**: **Given** a researcher has a formulated question containing non-ASCII characters, line breaks, and leading or trailing whitespace, **when** they submit it, **then** Certus confirms the save and records the exact submitted text with a unique reference and a creation time in UTC.
 2. **AC-002 (FR-003)**: **Given** the question is empty or consists only of whitespace, **when** the researcher submits it, **then** Certus explains that question text is required and saves no record.
-3. **AC-003 (FR-008)**: **Given** a valid question cannot be saved, **when** the researcher submits it, **then** Certus explains that it was not saved and does not confirm success.
+3. **AC-003 (FR-008)**: **Given** a valid question cannot be saved, **when** the researcher submits it, **then** Certus explains that it was not saved without confirming success, keeps the exact entered text in the open form, and lets the researcher retry manually without retrying automatically.
 4. **AC-004 (FR-007)**: **Given** Certus is otherwise available, **when** a researcher creates, lists, retrieves, and opens a valid question, first with no providers configured and then with configured providers unreachable, **then** all four actions succeed in each case without calling a provider or sending question text to one.
 
 ---
@@ -41,7 +48,8 @@ As a researcher, I want to see which questions have already been recorded so I c
 
 **Acceptance Scenarios**:
 
-1. **AC-005 (FR-002, FR-004, FR-006)**: **Given** a researcher saves a question in the current session and there is already an older record with the same text, **when** they open the list in that session, **then** both questions appear as separate selectable entries with distinct references, the newer one first, and neither record is changed.
+1. **AC-005 (FR-001, FR-002, FR-004, FR-006)**: **Given** a researcher saves a question in the current session and there is already an older record with the same text, **when** they open the list in that session, **then** both questions appear as separate selectable entries with distinct references, the newer one first, and neither record is changed.
+   - **Initial list load**: **Given** the saved-question list is still loading when the page opens, **when** the researcher enters or edits a question, **then** the form remains editable, **Save** is disabled, and Certus explains that the list is loading. Whether the list loads or reports an error, **Save** becomes available again under normal submission rules; no save is queued or submitted automatically.
 2. **AC-006 (FR-004)**: **Given** there are no saved research questions, **when** the researcher opens the list, **then** Certus indicates that none have been recorded and tells the researcher how to start.
 
 ---
@@ -64,21 +72,22 @@ As a researcher, I want to open one saved question from the list or by its stabl
 
 - Empty and whitespace-only input is not a question. For valid input, whitespace, line breaks, and non-ASCII text are part of the submitted wording and are preserved.
 - Identical text is allowed in separate records; a question is retrieved by reference, not by matching its wording.
-- An empty list, a missing record, and a failed load have distinct outcomes. A failed save does not produce a confirmation.
+- An empty list, a missing record, and a failed load have distinct outcomes. A failed save leaves the entered text in the open form for a manual retry.
+- The initial list load blocks saving, not editing the draft. An initial list load error does not keep the form from accepting a later manual save.
 - An absent or unreachable provider does not change the manual workflow.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: Certus MUST let a researcher save an already formulated question by entering a single plain-text statement. No other user-entered field or approval step is required. This slice sets no product-level length cap.
+- **FR-001**: Certus MUST let a researcher save an already formulated question by entering a single plain-text statement. No other user-entered field or approval step is required. This slice sets no product-level length cap. While the initial saved-question list is loading on page open, Certus MUST keep the form editable, disable **Save**, and explain that the list is loading. When the list loads or reports an error, Certus MUST lift the temporary restriction. Certus MUST NOT queue a save or start one automatically when loading finishes.
 - **FR-002**: Certus MUST preserve the submitted text verbatim, assign each saved question a unique, stable reference, and record its creation time in UTC. A saved question MUST remain available after the application restarts. Certus MUST NOT merge records based on identical text.
 - **FR-003**: Certus MUST reject submissions with no non-whitespace character, explain what is missing, and create no record for the rejected submission.
 - **FR-004**: Certus MUST list saved research questions newest first as individually selectable entries and include a successfully saved entry when the list is opened in the same session. If the list is empty, it MUST explain that no questions are recorded and how to begin.
 - **FR-005**: Certus MUST retrieve the specific saved question identified by its stable reference and indicate when no record matches that reference.
 - **FR-006**: Certus MUST show the full saved question text and creation date when the researcher opens its entry or reference. Listing, retrieving, and viewing MUST NOT alter the stored question.
 - **FR-007**: Creating, listing, retrieving, and viewing MUST work without AI or any external provider configured or available. The direct workflow MUST NOT invoke an external provider or send it any question text.
-- **FR-008**: Certus MUST tell the researcher when it cannot save a question or load the list or an individual question. A failed save MUST NOT be reported as a success, and a failed load MUST NOT be reported as an empty list or missing question.
+- **FR-008**: Certus MUST tell the researcher when it cannot save a question or load the list or an individual question. After a failed save, Certus MUST keep the exact entered text in the open form, allow a manual retry, and MUST NOT retry automatically or report success. A failed load MUST NOT be reported as an empty list or missing question.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -88,10 +97,10 @@ As a researcher, I want to open one saved question from the list or by its stabl
 
 ### Measurable Outcomes
 
-- **SC-001**: Every valid save in acceptance testing appears in the newest-first list on the next visit to the list in the same application session and can be reopened by the same reference after a restart.
+- **SC-001**: Every valid save in acceptance testing appears in the newest-first list on the next visit to the list in the same application session and can be reopened by the same reference after a restart. In initial list load tests, the form remains editable with a loading explanation and **Save** unavailable. For both successful and failed list loads, manual saving becomes available again and there are zero queued or automatic saves.
 - **SC-002**: Every tested entry opens the intended record and displays its complete original wording and creation date, including when the wording spans multiple lines or is shared by two distinct records.
 - **SC-003**: All four actions succeed with no providers configured and with providers unavailable; the direct workflow makes zero external provider calls in both cases.
-- **SC-004**: Every tested blank submission, unknown reference, and failed save or load gives the researcher an explanation that matches what happened. Blank submissions create zero records, unknown references display zero substitute records, and failed operations are never reported as success or absence.
+- **SC-004**: Every tested blank submission, unknown reference, and failed save or load gives the researcher an explanation that matches what happened. Blank submissions create zero records, unknown references display zero substitute records, and failed operations are never reported as success or absence. Every tested failed save leaves the exact entered text in the open form for a manual retry and results in zero automatic retries.
 
 ## Assumptions
 

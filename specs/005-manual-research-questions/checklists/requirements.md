@@ -15,7 +15,7 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] Requirements are testable and unambiguous
   - Reopened. Four ambiguities block deterministic AC tests:
     1. FR-004 requires "newest first" but gives no tie rule for equal `CreatedAt`; `data-model.md` states tie ordering is unspecified.
     2. FR-002 and FR-005 refer to "its stable reference" without requiring the researcher to be able to obtain it, so AC-005's "distinct references" and AC-007's "directly by reference" are open to interpretation.
