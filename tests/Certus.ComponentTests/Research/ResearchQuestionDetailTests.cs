@@ -9,7 +9,7 @@ using MudBlazor.Services;
 
 namespace Certus.ComponentTests.Research;
 
-public class ResearchQuestionDetailTests : BunitTestContext
+public class ResearchQuestionDetailTests : TestContext
 {
     [Fact]
     public void ResearchQuestionDetail_SavedQuestion_Should_ShowTextAndCreationDate()
@@ -18,7 +18,7 @@ public class ResearchQuestionDetailTests : BunitTestContext
         var question = CreateQuestion(text);
         ConfigureService(question);
 
-        var cut = Render<Certus.Dashboard.Components.Pages.ResearchQuestionDetail>(parameters =>
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchQuestionDetail>(parameters =>
             parameters.Add(page => page.Id, question.Id));
 
         cut.Find(".question-text").TextContent.Should().Be(text);
@@ -33,7 +33,7 @@ public class ResearchQuestionDetailTests : BunitTestContext
         var question = CreateQuestion(text);
         ConfigureService(question);
 
-        var cut = Render<Certus.Dashboard.Components.Pages.ResearchQuestionDetail>(parameters =>
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchQuestionDetail>(parameters =>
             parameters.Add(page => page.Id, question.Id));
 
         cut.Find(".question-text").TextContent.Should().Be(text);
@@ -48,7 +48,7 @@ public class ResearchQuestionDetailTests : BunitTestContext
             .ThrowsAsync(new ResearchQuestionPersistenceException("read failed", new InvalidOperationException()));
         ConfigureService(service.Object);
 
-        var cut = Render<Certus.Dashboard.Components.Pages.ResearchQuestionDetail>(parameters =>
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchQuestionDetail>(parameters =>
             parameters.Add(page => page.Id, Guid.NewGuid()));
 
         cut.Markup.Should().Contain("The research question could not be loaded.");
@@ -62,7 +62,7 @@ public class ResearchQuestionDetailTests : BunitTestContext
         service.Setup(instance => instance.GetByIdAsync(It.IsAny<Guid>())).ReturnsAsync((ResearchQuestionDto?)null);
         ConfigureService(service.Object);
 
-        var cut = Render<Certus.Dashboard.Components.Pages.ResearchQuestionDetail>(parameters =>
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ResearchQuestionDetail>(parameters =>
             parameters.Add(page => page.Id, Guid.NewGuid()));
 
         cut.Markup.Should().Contain("This research question could not be found.");

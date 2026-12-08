@@ -13,7 +13,7 @@ namespace Certus.ComponentTests.Validation;
 // User Story 3 — the run-detail page renders each run state through the standard
 // dashboard presentation (status banners, dashboard-styled tables, secondary
 // export buttons) with unchanged behaviour (AC-007–AC-013; status map S1–S9).
-public class ValidationRunDetailTests : BunitTestContext
+public class ValidationRunDetailTests : TestContext
 {
     private IRenderedComponent<Certus.Dashboard.Components.Pages.ValidationRunDetail> RenderFor(
         WebRunStatus status, WebResultView? view, Mock<IValidationWebService>? existing = null)
@@ -31,7 +31,7 @@ public class ValidationRunDetailTests : BunitTestContext
         }
 
         this.ConfigureValidation(service);
-        return Render<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
+        return RenderComponent<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
             p => p.Add(x => x.RunId, id.Value));
     }
 
@@ -104,7 +104,7 @@ public class ValidationRunDetailTests : BunitTestContext
             .ReturnsAsync(new WebRunStatusResult.Unavailable(id, "The run does not exist or is no longer retained."));
         this.ConfigureValidation(service);
 
-        var cut = Render<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
             p => p.Add(x => x.RunId, id.Value));
 
         var hasWarning = cut.FindComponents<MudAlert>()

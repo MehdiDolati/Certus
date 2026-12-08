@@ -20,7 +20,7 @@ namespace Certus.ComponentTests.Validation;
 // prevention, renders rejection/upload errors as inline error alerts, offers the
 // in-section compare action, and navigates without a full reload on success
 // (AC-003, AC-004, AC-005, AC-006, AC-017, AC-020).
-public class ValidationSubmitTests : BunitTestContext
+public class ValidationSubmitTests : TestContext
 {
     private static InputFileContent Csv() =>
         InputFileContent.CreateFromText("timestamp,open,high,low,close,volume\n1,1,1,1,1,1", "data.csv");
@@ -36,7 +36,7 @@ public class ValidationSubmitTests : BunitTestContext
             .Returns(new ValueTask<WebRunSubmission>(gate.Task));
         this.ConfigureValidation(service);
 
-        var cut = Render<Certus.Dashboard.Components.Pages.ValidationSubmit>();
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationSubmit>();
 
         // AC-003: the page is composed from the shared building blocks.
         cut.FindComponents<DashShared.PageHeader>().Should().ContainSingle();
@@ -65,7 +65,7 @@ public class ValidationSubmitTests : BunitTestContext
                 new FatalDiagnostic("INVALID_CSV", "The source is not parsable.", "Re-export the file.")));
         this.ConfigureValidation(service);
 
-        var cut = Render<Certus.Dashboard.Components.Pages.ValidationSubmit>();
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationSubmit>();
         cut.FindComponent<InputFile>().UploadFiles(Csv());
         cut.FindAll("button").Single(b => b.TextContent.Contains("Validate")).Click();
 
@@ -86,7 +86,7 @@ public class ValidationSubmitTests : BunitTestContext
             .ThrowsAsync(new System.IO.IOException("stream broke"));
         this.ConfigureValidation(service);
 
-        var cut = Render<Certus.Dashboard.Components.Pages.ValidationSubmit>();
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationSubmit>();
         cut.FindComponent<InputFile>().UploadFiles(Csv());
         cut.FindAll("button").Single(b => b.TextContent.Contains("Validate")).Click();
 
@@ -98,7 +98,7 @@ public class ValidationSubmitTests : BunitTestContext
     public void ValidationSubmit_CompareOption_Visible_Inside_Section()
     {
         this.ConfigureValidation();
-        var cut = Render<Certus.Dashboard.Components.Pages.ValidationSubmit>();
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationSubmit>();
 
         // AC-017 / INV-N1: the compare submission page is reachable via an
         // in-section secondary action (an anchor to /validation/compare), not a
@@ -118,8 +118,8 @@ public class ValidationSubmitTests : BunitTestContext
             .ReturnsAsync(new WebRunSubmission.Accepted(id, JoinedExistingRun: false));
         this.ConfigureValidation(service);
 
-        var nav = Services.GetRequiredService<BunitNavigationManager>();
-        var cut = Render<Certus.Dashboard.Components.Pages.ValidationSubmit>();
+        var nav = Services.GetRequiredService<FakeNavigationManager>();
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationSubmit>();
         cut.FindComponent<InputFile>().UploadFiles(Csv());
         cut.FindAll("button").Single(b => b.TextContent.Contains("Validate")).Click();
 
