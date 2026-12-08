@@ -19,7 +19,7 @@ namespace Certus.ComponentTests;
 // IValidationWebService, disables its button while submitting, surfaces
 // rejections inline, and the run detail page renders status, counts, and
 // diagnostics from the typed view.
-public class ValidationFlowTests : BunitTestContext
+public class ValidationFlowTests : TestContext
 {
     public ValidationFlowTests()
     {
@@ -60,13 +60,13 @@ public class ValidationFlowTests : BunitTestContext
             .ReturnsAsync(new WebRunSubmission.Accepted(id, JoinedExistingRun: false));
 
         Services.AddSingleton(service.Object);
-        var navigation = new BunitNavigationManager(this);
+        var navigation = new FakeNavigationManager(this);
         Services.AddSingleton<NavigationManager>(navigation);
 
         JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
         // MudPopoverProvider is a layout sibling; render it alongside the page.
-        Render<MudBlazor.MudPopoverProvider>();
-        var cut = Render<Certus.Dashboard.Components.Pages.ValidationSubmit>();
+        RenderComponent<MudBlazor.MudPopoverProvider>();
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationSubmit>();
 
         cut.Markup.Should().Contain("Data Validation");
     }
@@ -87,7 +87,7 @@ public class ValidationFlowTests : BunitTestContext
             .ReturnsAsync(new WebResultRetrieval.Ready(view));
 
         Services.AddSingleton(service.Object);
-        var cut = Render<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
             parameters => parameters.Add(p => p.RunId, id.Value));
 
         cut.Markup.Should().Contain("Duplicate records");
@@ -109,7 +109,7 @@ public class ValidationFlowTests : BunitTestContext
             .ReturnsAsync(new WebResultRetrieval.Ready(view));
 
         Services.AddSingleton(service.Object);
-        var cut = Render<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
             parameters => parameters.Add(p => p.RunId, id.Value));
 
         cut.Markup.Should().Contain("Validation failed");
@@ -126,7 +126,7 @@ public class ValidationFlowTests : BunitTestContext
                 WebRunId.Parse(new string('0', 64)), "The run does not exist or is no longer retained."));
 
         Services.AddSingleton(service.Object);
-        var cut = Render<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
+        var cut = RenderComponent<Certus.Dashboard.Components.Pages.ValidationRunDetail>(
             parameters => parameters.Add(p => p.RunId, new string('0', 64)));
 
         cut.Markup.Should().Contain("no longer retained");
