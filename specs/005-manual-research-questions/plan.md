@@ -14,11 +14,11 @@ Add only missing acceptance evidence or the smallest correction demonstrated by 
 
 **Language/Version**: C# targeting .NET 10 (`net10.0`).
 
-**Primary Dependencies**: ASP.NET Core Blazor Server, MudBlazor 7.x, EF Core 9 and its SQL Server provider. No dependency changes.
+**Primary Dependencies**: ASP.NET Core Blazor Server, MudBlazor 7.x, EF Core 9 and its SQL Server provider. No production dependency changes.
 
 **Storage**: Existing Certus SQL Server database, `CertusDbContext`, and `ResearchQuestions` migration. The open form's draft is transient; no persisted draft or schema change is needed. In-memory SQLite fixtures validate EF behavior, not process-restart durability.
 
-**Testing**: xUnit, FluentAssertions, Moq, NetArchTest, and the existing Playwright Dashboard E2E project. Use isolated loopback hosts for controlled browser cases and isolated SQL Server for process-restart durability. The existing Component suite uses bUnit 2.15.2; its results are diagnostic only until the repository reconciles this with the required 1.35.x pin. Do not add coverage that depends on bUnit 2.x.
+**Testing**: xUnit, FluentAssertions, Moq, NetArchTest, and the existing Playwright Dashboard E2E project. Use isolated loopback hosts for controlled browser cases and isolated SQL Server for process-restart durability. The Component suite uses bUnit 1.35.x with AngleSharp 1.5.0 after the separate compatibility repair. Do not add coverage that depends on bUnit 2.x.
 
 **Target Platform**: The existing Dashboard deployment, including local single-researcher use.
 
@@ -42,13 +42,13 @@ Add only missing acceptance evidence or the smallest correction demonstrated by 
 | IV. Test-First and Coverage | **Pass** — Reuse coverage and require a failing regression before a change. | **Pass for the design** — Test approval, full CI order and 100% Domain/Application/Infrastructure/architecture gates remain required; the focused run does not establish full coverage. |
 | V. Progressive Autonomy and Transparency | **Pass** — Direct human input, with explicit success and failure states. | **Pass** — Saving and retrying require explicit submission. Loading never queues a save, and the manual path calls no provider. |
 | Persistence and UI constraints | **Pass** — Reuse the agreed migration, DI and test setup. | **Pass for the design** — Keep sequential awaits, one open SQLite connection per in-memory fixture, and tracker clearing when required. Verify the initial list save restriction and controlled detail-response ordering. |
-| Component dependency | Verify the existing pin during research. | **Error — existing repository violation.** [Component tests](../../tests/Certus.ComponentTests/Certus.ComponentTests.csproj#L11) reference bUnit 2.15.2, while the [constitution](../../.specify/memory/constitution.md#architecture-constraints) requires 1.35.x. No waiver is granted. |
+| Component dependency | The existing bUnit 2.15.2 pin did not satisfy the [constitution](../../.specify/memory/constitution.md#architecture-constraints). | **Pass** — The separately reviewed [PR #71](https://github.com/MehdiDolati/Certus/pull/71) restores bUnit 1.35.x and compatible fixtures. The full Component suite passed on `005-manual-research-questions`. |
 
-**Post-design gate: blocked by the existing bUnit version mismatch.** The E1.1 design introduces no violation. Restore the constitution-compliant Component dependency and fixtures in a separate change before implementation; do not change the pin or the constitution in E1.1. Keep [reviewer sign-off](./checklists/manual-workflow.md) separate from runtime acceptance evidence; neither is substituted by this plan refresh.
+**Post-design gate: clear for implementation preparation.** T002 is verified on the feature branch, and reviewer sign-off is recorded in the [requirements checklist](./checklists/requirements.md) and [manual workflow checklist](./checklists/manual-workflow.md). Runtime acceptance remains pending. Complete T004's Test Mapping and obtain approval for the relevant tests before changing production code.
 
 ## Validation Strategy
 
-1. Reuse the existing checks mapped in [Phase 0 research](./research.md). The earlier planning run passed 34 Research/Architecture tests and 13 diagnostic Component tests. No tests were rerun for this refresh.
+1. Reuse the existing checks mapped in [Phase 0 research](./research.md). The earlier planning run passed 34 Research/Architecture tests and 13 diagnostic Component tests before the dependency repair. For T002, restoring and running `dotnet test tests/Certus.ComponentTests/Certus.ComponentTests.csproj --no-restore --verbosity minimal` on the repaired feature checkout resolved bUnit 1.35.3 and AngleSharp 1.5.0: **44 passed, 0 failed, 0 skipped**. This verifies Component compatibility, not E1.1 runtime acceptance.
 2. Complete the acceptance-criterion-to-test-method mapping and review the relevant tests before any production fix. Record runtime results separately from specification review.
 3. Use the [quickstart](./quickstart.md#3-verify-degraded-cases-and-presentation) for the controlled browser cases. For AC-003, inject a pre-commit failure and verify exact draft retention and no background retry, then recover with a manual save. For AC-005, hold the initial list request pending and verify the editable form, disabled **Save**, and loading explanation. Resolve the request successfully and with an error in separate runs. Neither can start a save on its own.
 4. Retain the detail-response ordering, provider-independence, actual SQL Server-backed restart, and direction-readiness checks. Use a server-side observation point at each applicable provider boundary; a passing test against a single fake agent is insufficient. Assign any reproduced failure to the responsible route or layer.
@@ -111,4 +111,4 @@ tests/
 
 ## Complexity Tracking
 
-No exception is requested for E1.1. The existing Component dependency mismatch must be resolved, not waived by this plan.
+No exception is requested for E1.1. Component compatibility was restored by a separately reviewed test-tooling change, without changing production dependencies or waiving the constitutional requirement.

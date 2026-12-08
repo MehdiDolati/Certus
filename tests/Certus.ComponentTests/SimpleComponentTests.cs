@@ -1,12 +1,15 @@
+using Bunit;
 using FluentAssertions;
 
 namespace Certus.ComponentTests;
 
-public class SimpleComponentTests : BunitTestContext
+public class SimpleComponentTests : TestContext
 {
     [Fact]
-    public void BunitContext_Should_Be_Created_Successfully()
+    public void TestContext_Should_Be_Created_Successfully()
     {
-        Services.Should().NotBeNull();
+        var context = new TestContext();
+        context.Should().NotBeNull();
+        context.Services.Should().NotBeNull();
     }
 }
