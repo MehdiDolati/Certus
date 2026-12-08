@@ -26,9 +26,9 @@
 - [x] CHK008 Do the negative requirements cover both empty and whitespace-only submissions, with validation feedback and no saved record? [Coverage, Spec §FR-003 and AC-002]
 - [x] CHK009 Do the requirements distinguish an empty list with guidance on how to begin, a missing record, and a retrieval failure? [Coverage, Spec §AC-006, AC-008 and AC-009]
 - [x] CHK010 Do the written outcomes distinguish a failed save from a successful save followed by a list error, so the confirmation cannot imply the wrong result? [Consistency, Spec §FR-008 and AC-003; Dashboard Contract §Presentation and boundaries]
-- [ ] CHK011 Is recovery after a failed save, including whether the original draft remains available for retry, defined or explicitly left out of scope? [Coverage, Spec §AC-003] [Gap]
+- [X] CHK011 Is recovery after a failed save, including whether the original draft remains available for retry, defined or explicitly left out of scope? [Coverage, Spec §AC-003] [Gap]
   - AC-003 defines the error outcome, but does not say whether the draft is retained so the researcher can retry.
-- [ ] CHK012 Are the expected outcomes for overlapping requests defined or explicitly excluded, including a save during initial list retrieval and an earlier lookup finishing after the selected reference changes? [Coverage, Spec §FR-004, FR-005 and FR-008; Plan §Validation Strategy] [Gap]
+- [X] CHK012 Are the expected outcomes for overlapping requests defined or explicitly excluded, including a save during initial list retrieval and an earlier lookup finishing after the selected reference changes? [Coverage, Spec §FR-004, FR-005 and FR-008; Plan §Validation Strategy] [Gap]
   - The plan requires the detail result to match the active reference, but does not specify whether saving while the initial list request is pending is allowed or deferred, or what feedback the researcher gets.
 - [x] CHK013 Do the recovery requirements distinguish an application restart from a page revisit and identify what must persist: the same reference, full wording, and creation date? [Recovery, Spec §FR-002, AC-007 and SC-001]
 

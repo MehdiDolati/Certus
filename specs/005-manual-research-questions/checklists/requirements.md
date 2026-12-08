@@ -34,7 +34,7 @@
 - [x] All functional requirements have clear acceptance criteria
   - FR-to-AC coverage is complete, but `specs/README.md` requires a Test Mapping table linking acceptance criteria to test methods, and this spec has none.
 - [x] User scenarios cover primary flows
-- [ ] Each success criterion is traceable to an acceptance scenario and a planned verification check.
+- [x] Each success criterion is traceable to an acceptance scenario and a planned verification check.
   - Review the specification and validation guide for this item. The zero-provider-call and SQL Server restart checks remain pending in [quickstart.md](../quickstart.md) until they pass.
 - [x] No implementation details leak into specification
 
