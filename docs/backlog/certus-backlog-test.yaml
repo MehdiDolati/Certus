@@ -30,7 +30,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 22
 
   - id: E1.2
     type: Feature
@@ -46,7 +46,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 23
 
   - id: E1.3
     type: Feature
@@ -63,7 +63,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 24
 
   - id: E2
     type: Epic
@@ -94,7 +94,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 25
 
   - id: E2.2
     type: Feature
@@ -110,7 +110,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 26
 
   - id: E3
     type: Epic
@@ -140,7 +140,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 27
 
   - id: E4
     type: Epic
@@ -172,7 +172,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 28
 
   - id: E5
     type: Epic
@@ -204,7 +204,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 29
 
   - id: E5.2
     type: Feature
@@ -220,7 +220,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 30
 
   - id: E6
     type: Epic
@@ -251,7 +251,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 31
 
   - id: E7
     type: Epic
@@ -288,7 +288,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 32
 
   - id: E8
     type: Epic

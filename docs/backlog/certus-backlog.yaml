@@ -15,7 +15,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 39
 
   - id: E1.1
     type: Feature
@@ -30,7 +30,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 53
 
   - id: E1.2
     type: Feature
@@ -46,7 +46,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 54
 
   - id: E1.3
     type: Feature
@@ -63,7 +63,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 55
 
   - id: E2
     type: Epic
@@ -78,7 +78,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 40
 
   - id: E2.1
     type: Feature
@@ -94,7 +94,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 56
 
   - id: E2.2
     type: Feature
@@ -110,7 +110,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 57
 
   - id: E3
     type: Epic
@@ -125,7 +125,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 41
 
   - id: E3.1
     type: Feature
@@ -140,7 +140,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 58
 
   - id: E4
     type: Epic
@@ -155,7 +155,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 42
 
   - id: E4.1
     type: Feature
@@ -172,7 +172,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 59
 
   - id: E5
     type: Epic
@@ -187,7 +187,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 43
 
   - id: E5.1
     type: Feature
@@ -204,7 +204,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 60
 
   - id: E5.2
     type: Feature
@@ -220,7 +220,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 61
 
   - id: E6
     type: Epic
@@ -235,7 +235,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 44
 
   - id: E6.1
     type: Feature
@@ -251,7 +251,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 62
 
   - id: E7
     type: Epic
@@ -266,7 +266,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 45
 
   - id: E7.1
     type: Feature
@@ -288,7 +288,7 @@ items:
       - docs/product/feature-map.md
       - docs/product/release-1-scope.md
     github:
-      issue_number: null
+      issue_number: 63
 
   - id: E8
     type: Epic
@@ -303,7 +303,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 46
 
   - id: E8.1
     type: Feature
@@ -320,7 +320,7 @@ items:
     source:
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 64
 
   - id: E9
     type: Epic
@@ -335,7 +335,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 47
 
   - id: E9.1
     type: Feature
@@ -351,7 +351,7 @@ items:
     source:
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 65
 
   - id: E10
     type: Epic
@@ -366,7 +366,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 48
 
   - id: E10.1
     type: Feature
@@ -383,7 +383,7 @@ items:
     source:
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 66
 
   - id: E11
     type: Epic
@@ -398,7 +398,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 49
 
   - id: E11.1
     type: Feature
@@ -413,7 +413,7 @@ items:
     source:
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 67
 
   - id: E13
     type: Epic
@@ -428,7 +428,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 50
 
   - id: E13.1
     type: Feature
@@ -444,7 +444,7 @@ items:
     source:
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 68
 
   - id: E14
     type: Epic
@@ -459,7 +459,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 51
 
   - id: E14.1
     type: Feature
@@ -475,7 +475,7 @@ items:
     source:
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 69
 
   - id: E15
     type: Epic
@@ -490,7 +490,7 @@ items:
       - docs/product/epic-roadmap.md
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 52
 
   - id: E15.1
     type: Feature
@@ -504,4 +504,4 @@ items:
     source:
       - docs/product/feature-map.md
     github:
-      issue_number: null
+      issue_number: 70
