@@ -128,11 +128,11 @@ public class Mt4JsonParserTests
         result.Should().BeEmpty();
     }
 
-    [Fact]
-    public void ParseTrades_Should_Handle_Null_Trades()
+    [Theory]
+    [InlineData("{\"timestamp\":\"2026-07-05T10:30:00Z\"}")]
+    [InlineData("null")]
+    public void ParseTrades_NoWrappedTradeRecords_Should_ReturnEmpty(string json)
     {
-        var json = """{"timestamp": "2026-07-05T10:30:00Z"}""";
-
         var result = _sut.ParseTrades(json);
 
         result.Should().BeEmpty();
@@ -150,6 +150,8 @@ public class Mt4JsonParserTests
     {
         var json = """
         {"id":"trade-1","strategyId":"EA_01","symbol":"EURUSD","side":"buy","volume":0.1,"openPrice":1.085}
+        ["not a trade object"]
+
         {"id":invalid}
         {"id":"trade-2","strategyId":"EA_02","symbol":"GBPUSD","side":"sell","volume":0.2,"openPrice":1.275}
         """;
@@ -194,6 +196,15 @@ public class Mt4JsonParserTests
 
         result.ExternalId.Should().Be("EA_01");
         result.IsActive.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ParseStrategy_NullPayload_Should_RejectMissingStrategy()
+    {
+        var parse = () => _sut.ParseStrategy("null");
+
+        parse.Should().Throw<InvalidOperationException>()
+            .WithMessage("Invalid MT4 strategy data format");
     }
 
     [Fact]

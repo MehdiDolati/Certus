@@ -306,6 +306,49 @@ public class PortfolioServiceTests
         result[0].Name.Should().Be(expectedFirst);
     }
 
+    [Theory]
+    [InlineData(PortfolioSortBy.ActualReturn, false, "Charlie,Delta,Alpha,Bravo")]
+    [InlineData(PortfolioSortBy.SupposedReturn, true, "Bravo,Charlie,Delta,Alpha")]
+    [InlineData(PortfolioSortBy.Variance, true, "Alpha,Delta,Bravo,Charlie")]
+    [InlineData(PortfolioSortBy.Variance, false, "Charlie,Bravo,Delta,Alpha")]
+    [InlineData(PortfolioSortBy.Sharpe, true, "Alpha,Charlie,Delta,Bravo")]
+    [InlineData(PortfolioSortBy.MaxDrawdown, true, "Alpha,Charlie,Bravo,Delta")]
+    [InlineData(PortfolioSortBy.TradeCount, true, "Bravo,Alpha,Charlie,Delta")]
+    public async Task GetAllPortfoliosAsync_WithBoundedPeriod_Should_SortByRequestedFieldAndDirection(
+        PortfolioSortBy sortBy, bool ascending, string expectedOrder)
+    {
+        var period = new DateRange(new DateTime(2024, 1, 1), new DateTime(2024, 1, 31));
+        var snapshotDate = new DateOnly(2024, 1, 15);
+        var strategyId = Guid.NewGuid();
+        (Portfolio Portfolio, decimal Actual, decimal Supposed, decimal Sharpe, decimal Drawdown, int TradeCount)[] funds =
+        [
+            (CreatePortfolio("Alpha"), 0.12m, 0.20m, 0.8m, -0.05m, 1),
+            (CreatePortfolio("Bravo"), 0.04m, 0.03m, 2.3m, -0.02m, 0),
+            (CreatePortfolio("Charlie"), 0.20m, 0.08m, 1.1m, -0.03m, 2),
+            (CreatePortfolio("Delta"), 0.16m, 0.18m, 1.8m, -0.01m, 3)
+        ];
+        _portfolioRepo.Setup(r => r.GetAllAsync()).ReturnsAsync(funds.Select(f => f.Portfolio).ToList());
+        foreach (var (portfolio, actual, supposed, sharpe, drawdown, tradeCount) in funds)
+        {
+            _snapshotRepo.Setup(r => r.GetByPortfolioIdAsync(portfolio.Id, period.From, period.To))
+                .ReturnsAsync([CreateSnapshot(portfolio.Id, date: snapshotDate, actualReturn: actual,
+                    supposedReturn: supposed, sharpe: sharpe, drawdown: drawdown)]);
+            _tradeRepo.Setup(r => r.GetByPortfolioIdAsync(portfolio.Id))
+                .ReturnsAsync(Enumerable.Range(0, tradeCount)
+                    .Select(_ => CreateClosedTrade(strategyId, portfolio.Id, "BTC", TradeSide.Long, 100m, 110m, 1m))
+                    .ToList());
+        }
+
+        var result = await CreateService().GetAllPortfoliosAsync(new PortfolioFilter(
+            SortBy: sortBy, Ascending: ascending, Period: period));
+
+        result.Select(p => p.Name).Should().Equal(expectedOrder.Split(','));
+        foreach (var fund in funds)
+        {
+            _snapshotRepo.Verify(r => r.GetByPortfolioIdAsync(fund.Portfolio.Id, period.From, period.To), Times.Once);
+        }
+    }
+
     [Fact]
     public async Task GetPortfolioDetailAsync_Should_Return_Null_When_Portfolio_Not_Found()
     {
@@ -396,6 +439,35 @@ public class PortfolioServiceTests
     }
 
     [Fact]
+    public async Task GetPortfolioDetailAsync_WithoutMatchingSlotOrActivity_Should_ReturnZeroMetrics()
+    {
+        var portfolio = CreatePortfolio("New Fund");
+        var strategy = CreateStrategyDefinition(Guid.NewGuid(), "Momentum", Guid.NewGuid());
+        _portfolioRepo.Setup(r => r.GetByIdAsync(portfolio.Id)).ReturnsAsync(portfolio);
+        _strategyRepo.Setup(r => r.GetByPortfolioIdAsync(portfolio.Id)).ReturnsAsync([strategy]);
+        _snapshotRepo.Setup(r => r.GetByPortfolioIdAsync(portfolio.Id, null, null))
+            .ReturnsAsync(Array.Empty<PerformanceSnapshot>());
+        _snapshotRepo.Setup(r => r.GetByStrategyIdAsync(strategy.Id, null, null))
+            .ReturnsAsync(Array.Empty<PerformanceSnapshot>());
+        _tradeRepo.Setup(r => r.GetByPortfolioIdAsync(portfolio.Id))
+            .ReturnsAsync(Array.Empty<Domain.Execution.Aggregates.Trade>());
+        _tradeRepo.Setup(r => r.GetByStrategyIdAsync(strategy.Id))
+            .ReturnsAsync(Array.Empty<Domain.Execution.Aggregates.Trade>());
+
+        var result = await CreateService().GetPortfolioDetailAsync(portfolio.Id, null!);
+
+        result.Should().NotBeNull();
+        result!.Summary.TradeCount.Should().Be(0);
+        result.Summary.WinRate.Should().Be(0m);
+        result.Strategies.Should().ContainSingle().Which.Should().Be(new StrategyPerformanceDto(
+            strategy.Id, "Momentum", strategy.Type.ToString(), ContributionPercent: 0m,
+            ActualReturn: 0m, SupposedReturn: 0m, Variance: 0m, Sharpe: 0m, TradeCount: 0,
+            WinRate: 0m, Status: strategy.Status));
+        _snapshotRepo.Verify(r => r.GetByPortfolioIdAsync(portfolio.Id, null, null), Times.Once);
+        _snapshotRepo.Verify(r => r.GetByStrategyIdAsync(strategy.Id, null, null), Times.Once);
+    }
+
+    [Fact]
     public async Task GetDashboardKpisAsync_Should_Return_Zero_KPIs_When_No_Data()
     {
         _portfolioRepo.Setup(r => r.GetAllAsync())
@@ -412,24 +484,32 @@ public class PortfolioServiceTests
         result.ActiveCount.Should().Be(0);
     }
 
-    [Fact]
-    public async Task GetDashboardKpisAsync_Should_Compute_Aggregate_KPIs()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetDashboardKpisAsync_WithOrWithoutExplicitAllPeriod_Should_ComputeAggregateKpis(bool omitPeriod)
     {
         var p1 = CreatePortfolio("Fund 1", PortfolioStatus.Active, 1_000_000m);
         var p2 = CreatePortfolio("Fund 2", PortfolioStatus.Paused, 2_000_000m);
+        var withoutSnapshots = CreatePortfolio("Awaiting Data", PortfolioStatus.Paused);
         _portfolioRepo.Setup(r => r.GetAllAsync())
-            .ReturnsAsync(new List<Portfolio> { p1, p2 });
+            .ReturnsAsync(new List<Portfolio> { p1, p2, withoutSnapshots });
 
-        _snapshotRepo.Setup(r => r.GetByPortfolioIdAsync(p1.Id, It.IsAny<DateTime?>(), It.IsAny<DateTime?>()))
+        _snapshotRepo.Setup(r => r.GetByPortfolioIdAsync(p1.Id, null, null))
             .ReturnsAsync(new List<PerformanceSnapshot>
             {
-                CreateSnapshot(p1.Id, equity: 1_000_000m, dailyPnL: 5_000m, sharpe: 1.5m, drawdown: -0.03m)
+                CreateSnapshot(p1.Id, date: new DateOnly(2024, 1, 2), equity: 1_000_000m,
+                    dailyPnL: 5_000m, sharpe: 1.5m, drawdown: -0.03m),
+                CreateSnapshot(p1.Id, date: new DateOnly(2024, 1, 1), equity: 950_000m,
+                    dailyPnL: -2_000m, sharpe: 1m, drawdown: -0.08m)
             });
-        _snapshotRepo.Setup(r => r.GetByPortfolioIdAsync(p2.Id, It.IsAny<DateTime?>(), It.IsAny<DateTime?>()))
+        _snapshotRepo.Setup(r => r.GetByPortfolioIdAsync(p2.Id, null, null))
             .ReturnsAsync(new List<PerformanceSnapshot>
             {
                 CreateSnapshot(p2.Id, equity: 2_000_000m, dailyPnL: 10_000m, sharpe: 2.0m, drawdown: -0.05m)
             });
+        _snapshotRepo.Setup(r => r.GetByPortfolioIdAsync(withoutSnapshots.Id, null, null))
+            .ReturnsAsync(Array.Empty<PerformanceSnapshot>());
 
         var strategyId = Guid.NewGuid();
         var trades = new List<Domain.Execution.Aggregates.Trade>
@@ -442,10 +522,12 @@ public class PortfolioServiceTests
             .ReturnsAsync(trades.Where(t => t.PortfolioId == p1.Id).ToList());
         _tradeRepo.Setup(r => r.GetByPortfolioIdAsync(p2.Id))
             .ReturnsAsync(trades.Where(t => t.PortfolioId == p2.Id).ToList());
+        _tradeRepo.Setup(r => r.GetByPortfolioIdAsync(withoutSnapshots.Id))
+            .ReturnsAsync(Array.Empty<Domain.Execution.Aggregates.Trade>());
 
         var service = CreateService();
 
-        var result = await service.GetDashboardKpisAsync(DateRange.All);
+        var result = await service.GetDashboardKpisAsync(omitPeriod ? null! : DateRange.All);
 
         result.TotalAum.Should().Be(3_000_000m);
         result.TotalPnl.Should().Be(15_000m);
@@ -455,8 +537,10 @@ public class PortfolioServiceTests
         result.ActiveCount.Should().Be(1);
     }
 
-    [Fact]
-    public async Task GetPerformanceHistoryAsync_Should_Return_Ordered_Snapshots()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetPerformanceHistoryAsync_WithOrWithoutExplicitAllPeriod_Should_ReturnOrderedSnapshots(bool omitPeriod)
     {
         var portfolioId = Guid.NewGuid();
         var snapshots = new List<PerformanceSnapshot>
@@ -465,12 +549,11 @@ public class PortfolioServiceTests
             CreateSnapshot(portfolioId, date: new DateOnly(2024, 1, 1), actualReturn: 0.1m, equity: 101_000m),
             CreateSnapshot(portfolioId, date: new DateOnly(2024, 1, 2), actualReturn: 0.2m, equity: 102_000m),
         };
-        _snapshotRepo.Setup(r => r.GetByPortfolioIdAsync(portfolioId, It.IsAny<DateTime?>(), It.IsAny<DateTime?>()))
-            .ReturnsAsync(snapshots);
+        _snapshotRepo.Setup(r => r.GetByPortfolioIdAsync(portfolioId, null, null)).ReturnsAsync(snapshots);
 
         var service = CreateService();
 
-        var result = await service.GetPerformanceHistoryAsync(portfolioId, DateRange.All);
+        var result = await service.GetPerformanceHistoryAsync(portfolioId, omitPeriod ? null! : DateRange.All);
 
         result.Should().HaveCount(3);
         result[0].Date.Should().Be(new DateOnly(2024, 1, 1));

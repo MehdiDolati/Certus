@@ -73,6 +73,26 @@ public class StrategyServiceTests
     }
 
     [Fact]
+    public async Task GetStrategiesByPortfolioAsync_WithoutMatchingSlotOrActivity_Should_ReturnZeroMetrics()
+    {
+        var portfolioId = Guid.NewGuid();
+        var strategy = CreateStrategyWithSlot(Guid.NewGuid(), "Momentum", Guid.NewGuid());
+        _strategyRepo.Setup(r => r.GetByPortfolioIdAsync(portfolioId)).ReturnsAsync([strategy]);
+        _snapshotRepo.Setup(r => r.GetByStrategyIdAsync(strategy.Id, null, null))
+            .ReturnsAsync(Array.Empty<PerformanceSnapshot>());
+        _tradeRepo.Setup(r => r.GetByStrategyIdAsync(strategy.Id))
+            .ReturnsAsync(Array.Empty<Domain.Execution.Aggregates.Trade>());
+
+        var result = await CreateService().GetStrategiesByPortfolioAsync(portfolioId, null!);
+
+        result.Should().ContainSingle().Which.Should().Be(new StrategyPerformanceDto(
+            strategy.Id, "Momentum", strategy.Type.ToString(), ContributionPercent: 0m,
+            ActualReturn: 0m, SupposedReturn: 0m, Variance: 0m, Sharpe: 0m, TradeCount: 0,
+            WinRate: 0m, Status: strategy.Status));
+        _snapshotRepo.Verify(r => r.GetByStrategyIdAsync(strategy.Id, null, null), Times.Once);
+    }
+
+    [Fact]
     public async Task GetStrategyPerformanceAsync_Should_Return_Empty_When_No_Snapshots()
     {
         _snapshotRepo.Setup(r => r.GetByStrategyIdAsync(It.IsAny<Guid>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()))
@@ -84,8 +104,10 @@ public class StrategyServiceTests
         result.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task GetStrategyPerformanceAsync_Should_Return_Ordered_Snapshots()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetStrategyPerformanceAsync_WithOrWithoutExplicitAllPeriod_Should_ReturnOrderedSnapshots(bool omitPeriod)
     {
         var strategyId = Guid.NewGuid();
         var snapshots = new List<PerformanceSnapshot>
@@ -94,12 +116,11 @@ public class StrategyServiceTests
             CreateSnapshot(Guid.NewGuid(), strategyId, date: new DateOnly(2024, 1, 1), actualReturn: 0.1m),
             CreateSnapshot(Guid.NewGuid(), strategyId, date: new DateOnly(2024, 1, 2), actualReturn: 0.2m),
         };
-        _snapshotRepo.Setup(r => r.GetByStrategyIdAsync(strategyId, It.IsAny<DateTime?>(), It.IsAny<DateTime?>()))
-            .ReturnsAsync(snapshots);
+        _snapshotRepo.Setup(r => r.GetByStrategyIdAsync(strategyId, null, null)).ReturnsAsync(snapshots);
 
         var service = CreateService();
 
-        var result = await service.GetStrategyPerformanceAsync(strategyId, DateRange.All);
+        var result = await service.GetStrategyPerformanceAsync(strategyId, omitPeriod ? null! : DateRange.All);
 
         result.Should().HaveCount(3);
         result[0].ActualReturn.Should().Be(0.1m);

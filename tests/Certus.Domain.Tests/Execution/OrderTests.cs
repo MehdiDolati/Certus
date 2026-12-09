@@ -62,6 +62,17 @@ public class OrderTests
     }
 
     [Fact]
+    public void Fill_WithZeroQuantity_Should_UseReportedPrice()
+    {
+        var order = CreateOrder();
+
+        order.Fill(0m, 50000m, 0m);
+
+        order.FilledQuantity.Should().Be(0m);
+        order.AverageFillPrice.Should().Be(50000m);
+    }
+
+    [Fact]
     public void Fill_Should_Calculate_Weighted_Average_Price()
     {
         var order = CreateOrder();

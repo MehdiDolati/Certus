@@ -44,24 +44,31 @@
     private ResearchQuestionDto? Question { get; set; }
     private bool _isLoading = true;
     private string? _loadError;
+    private long _loadVersion;
 
     protected override async Task OnParametersSetAsync()
     {
+        var version = ++_loadVersion;
+        var questionId = Id;
         _isLoading = true;
         _loadError = null;
         Question = null;
         try
         {
-            Question = await ResearchQuestionService.GetByIdAsync(Id);
+            var question = await ResearchQuestionService.GetByIdAsync(questionId);
+            if (version == _loadVersion)
+                Question = question;
         }
         catch (ResearchQuestionPersistenceException exception)
         {
-            Logger.LogError(exception, "Failed to retrieve research question {ResearchQuestionId}.", Id);
-            _loadError = "The research question could not be loaded. Please try again.";
+            Logger.LogError(exception, "Failed to retrieve research question {ResearchQuestionId}.", questionId);
+            if (version == _loadVersion)
+                _loadError = "The research question could not be loaded. Please try again.";
         }
         finally
         {
-            _isLoading = false;
+            if (version == _loadVersion)
+                _isLoading = false;
         }
     }
 }

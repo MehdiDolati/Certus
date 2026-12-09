@@ -100,6 +100,29 @@ public class FileImportServiceTests : IDisposable
         _sut.IsWatching(connectionId).Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RegisterWatcher_ExistingConnection_Should_ReplaceRegistrationAndCreateMissingDirectory(
+        bool watchDirectory)
+    {
+        var connectionId = Guid.NewGuid();
+        var originalPath = Path.Combine(_testDirectory, "original.json");
+        File.WriteAllText(originalPath, "{}");
+        _sut.StartWatching(connectionId, originalPath);
+        _sut.GetLastModifiedTime(connectionId).Should().NotBeNull();
+        var replacementDirectory = Path.Combine(_testDirectory, "replacement");
+
+        if (watchDirectory)
+            _sut.StartWatchingDirectory(connectionId, replacementDirectory, [".json"]);
+        else
+            _sut.StartWatching(connectionId, Path.Combine(replacementDirectory, "replacement.json"));
+
+        Directory.Exists(replacementDirectory).Should().BeTrue();
+        _sut.IsWatching(connectionId).Should().BeTrue();
+        _sut.GetLastModifiedTime(connectionId).Should().BeNull("the original file registration was replaced");
+    }
+
     [Fact]
     public void IsWatching_Should_Return_False_After_Stop()
     {
@@ -160,6 +183,63 @@ public class FileImportServiceTests : IDisposable
         var act = () => _sut.StartWatching(Guid.NewGuid(), Path.Combine(_testDirectory, "late.json"));
 
         act.Should().Throw<ObjectDisposedException>();
+    }
+
+    [Fact]
+    public void StartWatchingDirectory_PathIsAFile_Should_RejectRegistration()
+    {
+        var connectionId = Guid.NewGuid();
+        var filePath = Path.Combine(_testDirectory, "not-a-directory.json");
+        File.WriteAllText(filePath, "{}");
+
+        var register = () => _sut.StartWatchingDirectory(connectionId, filePath, [".json"]);
+
+        register.Should().Throw<IOException>();
+        _sut.IsWatching(connectionId).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Dispose_ActiveWatcher_Should_StopWatchingAndRejectNewRegistrations()
+    {
+        var connectionId = Guid.NewGuid();
+        _sut.StartWatchingDirectory(connectionId, _testDirectory, [".json"]);
+        var newDirectory = Path.Combine(_testDirectory, "must-not-be-created");
+        var newFile = Path.Combine(newDirectory, "trades.json");
+
+        _sut.Dispose();
+
+        _sut.IsWatching(connectionId).Should().BeFalse();
+        var watchFile = () => _sut.StartWatchingFile(connectionId, newFile, "trades");
+        var watchDirectory = () => _sut.StartWatchingDirectory(connectionId, newDirectory, [".json"]);
+        watchFile.Should().Throw<ObjectDisposedException>();
+        watchDirectory.Should().Throw<ObjectDisposedException>();
+        Directory.Exists(newDirectory).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task StopWatching_CompositeFileWatcher_Should_AllowAnotherConnectionToWatchTheSameFile()
+    {
+        var oldConnectionId = Guid.NewGuid();
+        var newConnectionId = Guid.NewGuid();
+        var filePath = Path.Combine(_testDirectory, "trades.json");
+        await File.WriteAllTextAsync(filePath, "{}");
+        const string newContent = "{\"trades\":[]}";
+        var changed = new TaskCompletionSource<FileImportEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _sut.FileChanged += (_, args) =>
+        {
+            if (args.Content == newContent)
+                changed.TrySetResult(args);
+        };
+        _sut.StartWatchingFile(oldConnectionId, filePath, "trades");
+        _sut.StopWatching(oldConnectionId);
+        _sut.StartWatchingFile(newConnectionId, filePath, "trades");
+
+        await File.WriteAllTextAsync(filePath, newContent);
+        var change = await changed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        change.ConnectionId.Should().Be(newConnectionId);
+        change.FilePath.Should().Be(filePath);
+        change.Content.Should().Be(newContent);
     }
 
     public void Dispose()

@@ -1,12 +1,13 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.0 -> 1.1.0
-- Modified principles: Architecture Constraints — add the approved Research bounded context
+- Version change: 1.1.0 -> 2.0.0 (MAJOR: the release gate's scope and accepted evidence changed)
+- Modified principles: IV. Test-First with 100% Coverage Gates -> IV. Test-First and Scoped 100% Coverage
 - Added sections: none
 - Removed sections: none
-- Approved amendment: On 2026-11-29, the product owner selected a dedicated Research bounded context for research-question ownership.
-- Migration plan: Add Research as a logical module in the existing Domain project/assembly; leave the existing six contexts in place; extend architecture tests to enforce Research isolation before implementing its domain code.
-- Follow-up TODOs: Add the Research namespace and its isolation tests when implementing the feature; assign future research artifacts only through their own specifications.
+- Approved amendment: On 2026-12-08, scoped 100% coverage with reviewed exceptions was approved.
+- Migration plan: Align guidance, verification tooling, and affected feature plans and tasks.
+  Review the scope of exclusions and verify the revised gate before closing existing checks.
+- Follow-up TODOs: none; no template placeholders remain.
 -->
 
 # Certus Constitution
@@ -44,12 +45,29 @@ tested, validated, and challenged before it may become a candidate for deploymen
 prevail over assumptions. Successful and failed experiments are both accumulated knowledge assets;
 failed experiments MUST be recorded with the same rigor as successful ones.
 
-### IV. Test-First with 100% Coverage Gates
+### IV. Test-First and Scoped 100% Coverage (NON-NEGOTIABLE)
 
-Domain, Application, and Infrastructure test projects MUST achieve 100% coverage. Architecture
-tests MUST cover 100% of NetArchTest rules. The red-green-refactor cycle MUST be strictly
-enforced: write a failing test, verify it fails for the expected reason, then implement the minimum
-to make it pass. Coverage targets are release-blocking, not aspirational.
+The red-green-refactor cycle MUST be strictly enforced: write an acceptance-derived test, obtain
+approval, verify it fails for the expected reason, and implement the minimum needed to make it
+pass. Architecture tests MUST cover 100% of NetArchTest rules, and all rules MUST pass.
+
+Domain, Application, and Infrastructure MUST achieve 100% line and branch coverage of reachable,
+supported production behavior before release. This includes reachable validation, errors,
+security controls, and persistence behavior. Coverage MAY be combined across appropriate test
+suites using evidence from the same production revision and compatible instrumentation. Combine
+hits for matching lines and branch outcomes, not suite percentages. Use integration evidence
+for EF materialization where appropriate; private access alone does not justify exclusion.
+
+Only generated code with no project-authored behavior, demonstrably unreachable outcomes under
+supported inputs and invariants, or inert placeholders explicitly outside the approved release
+scope and not relied on by supported paths are eligible for exclusion. Each exception MUST identify
+the exact member, line, or branch outcome and include its rationale, supporting evidence, and
+reviewer approval in a version-controlled record. Re-review exceptions when their scope or code
+changes. Test setup difficulty and missing fixtures do not justify exclusions.
+
+Verification MUST report unadjusted coverage and the coverage calculated after applying only the
+approved exceptions. The scoped 100% gate is release-blocking; unapproved misses and skipped
+verification MUST NOT count as passing.
 
 ### V. Progressive Autonomy & Transparency
 
@@ -110,4 +128,13 @@ justified in the review; unexplained complexity is a rejection reason. Runtime d
 guidance lives in `AGENTS.md` and `ARCHITECTURE_PLAN.md`; this Constitution is the binding
 governance source.
 
-**Version**: 1.1.0 | **Ratified**: 2026-09-09 | **Last Amended**: 2026-11-29
+**Coverage amendment (2.0.0, approved 2026-12-08).** The approved scoped 100% gate replaces the
+previous per-test-project 100% rule for Domain, Application, and Infrastructure.
+
+**Migration.** Before closing an open coverage gate under this amendment, align repository
+guidance, verification tooling, and the affected feature plan and tasks with Principle IV.
+Review existing exclusions and document any new exceptions before applying them. Preserve
+previous results as historical evidence and rerun verification under the new rule; an existing
+failed or pending check MUST NOT be closed without new evidence.
+
+**Version**: 2.0.0 | **Ratified**: 2026-09-09 | **Last Amended**: 2026-12-08

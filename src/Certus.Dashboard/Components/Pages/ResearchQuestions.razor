@@ -28,7 +28,7 @@
                 <MudAlert Severity="Severity.Success" Class="mt-3">@_successMessage</MudAlert>
             }
             <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
-                       Disabled="_isSubmitting" Class="mt-4">
+                       Disabled="@(_isLoading || _isSubmitting)" Class="mt-4">
                 @if (_isSubmitting)
                 {
                     <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
@@ -39,6 +39,12 @@
                     <span>Save question</span>
                 }
             </MudButton>
+            @if (_isLoading && !_isSubmitting)
+            {
+                <MudText Typo="Typo.body2" Class="mt-2">
+                    Saving is unavailable while the saved questions are loading.
+                </MudText>
+            }
         </form>
     </MudPaper>
 
@@ -97,6 +103,9 @@
 
     private async Task CreateQuestionAsync()
     {
+        if (_isLoading || _isSubmitting)
+            return;
+
         _validationError = null;
         _saveError = null;
         _successMessage = null;
@@ -106,9 +115,6 @@
             _validationError = "A research question is required.";
             return;
         }
-
-        if (_isSubmitting)
-            return;
 
         _isSubmitting = true;
         try

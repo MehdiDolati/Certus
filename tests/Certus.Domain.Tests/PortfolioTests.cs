@@ -74,6 +74,43 @@ public class PortfolioTests
         act.Should().Throw<ArgumentException>();
     }
 
+    [Fact]
+    public void Portfolio_Should_Accept_Name_With_200_Characters()
+    {
+        var name = new string('x', 200);
+
+        var portfolio = new Portfolio(Guid.NewGuid(), name, 0.1m, 1.0m, new Money(1_000_000m, Currency.USD));
+
+        portfolio.Name.Should().Be(name);
+    }
+
+    [Fact]
+    public void Portfolio_Should_Throw_When_Name_Exceeds_200_Characters()
+    {
+        var name = new string('x', 201);
+
+        var act = () => new Portfolio(Guid.NewGuid(), name, 0.1m, 1.0m, new Money(1_000_000m, Currency.USD));
+
+        act.Should().Throw<ArgumentException>().WithParameterName(nameof(name));
+    }
+
+    [Fact]
+    public void Portfolio_UpdateDetails_Should_Store_Details_And_Refresh_UpdatedAt()
+    {
+        var portfolio = CreatePortfolio();
+        var beforeUpdate = DateTime.UtcNow;
+
+        portfolio.UpdateDetails("Updated Fund", "Revised mandate", 0.2m, 1.5m);
+        var afterUpdate = DateTime.UtcNow;
+
+        portfolio.Name.Should().Be("Updated Fund");
+        portfolio.Description.Should().Be("Revised mandate");
+        portfolio.TargetReturn.Should().Be(0.2m);
+        portfolio.TargetSharpe.Should().Be(1.5m);
+        portfolio.UpdatedAt.Kind.Should().Be(DateTimeKind.Utc);
+        portfolio.UpdatedAt.Should().BeOnOrAfter(beforeUpdate).And.BeOnOrBefore(afterUpdate);
+    }
+
     // AC-008: Given a manually created portfolio, when checking status, then it is NOT Active
     [Fact]
     public void Manually_Created_Portfolio_Should_Not_Be_Active()
@@ -108,6 +145,24 @@ public class PortfolioTests
         portfolio.PlatformConnectionId.Should().BeNull();
         portfolio.ExternalPortfolioId.Should().BeNull();
         portfolio.IsPlatformManaged.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Portfolio_UpdateLastSynced_Should_Record_Utc_Sync_And_Update_Times()
+    {
+        var portfolio = CreatePortfolio();
+        portfolio.SetPlatformReference(Guid.NewGuid(), "MT4_12345");
+        portfolio.LastSyncedAt.Should().BeNull();
+        var beforeSync = DateTime.UtcNow;
+
+        portfolio.UpdateLastSynced();
+        var afterSync = DateTime.UtcNow;
+
+        var lastSyncedAt = portfolio.LastSyncedAt;
+        lastSyncedAt.Should().BeOnOrAfter(beforeSync).And.BeOnOrBefore(afterSync);
+        lastSyncedAt!.Value.Kind.Should().Be(DateTimeKind.Utc);
+        portfolio.UpdatedAt.Should().BeOnOrAfter(beforeSync).And.BeOnOrBefore(afterSync);
+        portfolio.UpdatedAt.Kind.Should().Be(DateTimeKind.Utc);
     }
 
     // MarketRegime tests

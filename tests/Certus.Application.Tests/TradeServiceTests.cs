@@ -2,6 +2,7 @@ using Certus.Application.Trading;
 using Certus.Application.Trading.DTOs;
 using Certus.Domain.SharedKernel;
 using Certus.Domain.Strategy.Enums;
+using Certus.Domain.Strategy.ValueObjects;
 using Certus.Domain.Execution.Enums;
 using Certus.Domain.Execution.Entities;
 using Certus.Domain.Evaluation.Entities;
@@ -90,6 +91,37 @@ public class TradeServiceTests
     }
 
     [Fact]
+    public async Task GetTradesAsync_WithBoundedSymbolFilter_Should_ReturnRequestedPageWithStrategyName()
+    {
+        var portfolioId = Guid.NewGuid();
+        var strategy = new Domain.Strategy.Aggregates.StrategyDefinition(
+            Guid.NewGuid(), "Breakout", new Domain.Strategy.ValueObjects.StrategyType(StrategyCategory.Momentum), 0.15m);
+        var trade = CreateClosedTrade(strategy.Id, portfolioId, "BTCUSD", TradeSide.Long, 40000m, 42000m, 0.5m,
+            "breakout");
+        var period = new DateRange(trade.EntryTime.Date, trade.EntryTime.Date.AddDays(1));
+        var symbol = new Symbol("BTCUSD", AssetClass.Crypto);
+        _tradeRepo.Setup(r => r.CountFilteredAsync(portfolioId, strategy.Id, symbol, TradeSide.Long,
+                TradeStatus.Closed, period.From, period.To, "breakout"))
+            .ReturnsAsync(11);
+        _tradeRepo.Setup(r => r.GetFilteredAsync(portfolioId, strategy.Id, symbol, TradeSide.Long,
+                TradeStatus.Closed, period.From, period.To, "breakout", 2, 10))
+            .ReturnsAsync([trade]);
+        _strategyRepo.Setup(r => r.GetByIdAsync(strategy.Id)).ReturnsAsync(strategy);
+
+        var result = await CreateService().GetTradesAsync(new TradeFilter(
+            PortfolioId: portfolioId, StrategyId: strategy.Id, Symbol: "BTCUSD", Side: TradeSide.Long,
+            Status: TradeStatus.Closed, Period: period, Search: "breakout", Page: 2, PageSize: 10));
+
+        result.Page.Should().Be(2);
+        result.PageSize.Should().Be(10);
+        result.TotalCount.Should().Be(11);
+        var item = result.Items.Should().ContainSingle().Which;
+        item.Id.Should().Be(trade.Id);
+        item.Symbol.Should().Be("BTCUSD");
+        item.StrategyName.Should().Be("Breakout");
+    }
+
+    [Fact]
     public async Task GetTradeDetailAsync_Should_Return_Null_When_Trade_Not_Found()
     {
         _tradeRepo.Setup(r => r.GetByIdAsync(It.IsAny<Guid>()))
@@ -140,8 +172,10 @@ public class TradeServiceTests
         result.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task GetCumulativePnlAsync_Should_Cumulate_With_PortfolioId()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetCumulativePnlAsync_WithPortfolioId_Should_CumulateWithOrWithoutExplicitAllPeriod(bool omitPeriod)
     {
         var portfolioId = Guid.NewGuid();
         var snapshots = new List<PerformanceSnapshot>
@@ -150,12 +184,11 @@ public class TradeServiceTests
             CreateSnapshot(portfolioId, date: new DateOnly(2024, 1, 2), dailyPnL: 200m),
             CreateSnapshot(portfolioId, date: new DateOnly(2024, 1, 3), dailyPnL: -50m),
         };
-        _snapshotRepo.Setup(r => r.GetByPortfolioIdAsync(portfolioId, It.IsAny<DateTime?>(), It.IsAny<DateTime?>()))
-            .ReturnsAsync(snapshots);
+        _snapshotRepo.Setup(r => r.GetByPortfolioIdAsync(portfolioId, null, null)).ReturnsAsync(snapshots);
 
         var service = CreateService();
 
-        var result = await service.GetCumulativePnlAsync(portfolioId, null, DateRange.All);
+        var result = await service.GetCumulativePnlAsync(portfolioId, null, omitPeriod ? null! : DateRange.All);
 
         result.Should().HaveCount(3);
         result[0].DailyPnl.Should().Be(100m);
@@ -163,8 +196,10 @@ public class TradeServiceTests
         result[2].DailyPnl.Should().Be(250m);
     }
 
-    [Fact]
-    public async Task GetCumulativePnlAsync_Should_Cumulate_With_StrategyId()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetCumulativePnlAsync_WithStrategyId_Should_CumulateWithOrWithoutExplicitAllPeriod(bool omitPeriod)
     {
         var strategyId = Guid.NewGuid();
         var snapshots = new List<PerformanceSnapshot>
@@ -172,12 +207,11 @@ public class TradeServiceTests
             CreateSnapshot(Guid.NewGuid(), strategyId, date: new DateOnly(2024, 1, 1), dailyPnL: 500m),
             CreateSnapshot(Guid.NewGuid(), strategyId, date: new DateOnly(2024, 1, 2), dailyPnL: -100m),
         };
-        _snapshotRepo.Setup(r => r.GetByStrategyIdAsync(strategyId, It.IsAny<DateTime?>(), It.IsAny<DateTime?>()))
-            .ReturnsAsync(snapshots);
+        _snapshotRepo.Setup(r => r.GetByStrategyIdAsync(strategyId, null, null)).ReturnsAsync(snapshots);
 
         var service = CreateService();
 
-        var result = await service.GetCumulativePnlAsync(null, strategyId, DateRange.All);
+        var result = await service.GetCumulativePnlAsync(null, strategyId, omitPeriod ? null! : DateRange.All);
 
         result.Should().HaveCount(2);
         result[0].DailyPnl.Should().Be(500m);

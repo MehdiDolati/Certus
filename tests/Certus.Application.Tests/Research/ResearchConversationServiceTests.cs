@@ -88,6 +88,33 @@ public class ResearchConversationServiceTests
     }
 
     [Fact]
+    public async Task ResearchConversationService_SendMessageWithMissingLinkedSource_Should_PersistMessageButNotCallAgent()
+    {
+        var sourceQuestion = new ResearchQuestion("How does the range change across sessions?");
+        var conversation = new ResearchConversation(sourceQuestion.Id);
+        var conversations = new Mock<IResearchConversationRepository>();
+        conversations.Setup(r => r.GetByIdAsync(conversation.Id, CancellationToken.None))
+            .ReturnsAsync(conversation);
+        var questions = new Mock<IResearchQuestionRepository>();
+        questions.Setup(r => r.GetByIdAsync(sourceQuestion.Id)).ReturnsAsync((ResearchQuestion?)null);
+        var agent = new Mock<IQuestionFormulationAgent>();
+        var service = new ResearchConversationService(
+            conversations.Object,
+            Mock.Of<IQuestionObservationArtifactRepository>(),
+            questions.Object,
+            agent.Object,
+            Mock.Of<IResearchSharedContextProcessor>());
+
+        var act = () => service.SendMessageAsync(conversation.Id, "Compare the London and New York sessions.");
+
+        await act.Should().ThrowAsync<KeyNotFoundException>().WithMessage("*source research question could not be loaded*");
+        conversations.Verify(r => r.SaveChangesAsync(CancellationToken.None), Times.Once);
+        agent.Verify(a => a.RespondAsync(It.IsAny<QuestionFormulationRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        conversation.Status.Should().Be(ResearchConversationStatus.InProgress);
+        conversation.Messages.Should().ContainSingle().Which.Content.Should().Be("Compare the London and New York sessions.");
+    }
+
+    [Fact]
     public async Task ResearchConversationService_SendMessagePersistenceFailure_Should_IdentifyResearcherMessageSaveStage()
     {
         var conversation = new ResearchConversation();
@@ -741,6 +768,39 @@ public class ResearchConversationServiceTests
         result.Messages.Should().HaveCount(4);
         result.Messages.Last().Proposals.Should().BeEmpty();
         result.Status.Should().Be(ResearchConversationStatus.Completed);
+    }
+
+    [Fact]
+    public async Task ResearchConversationService_SendMessageAfterRejectedClarification_Should_NotTargetRejectedProposal()
+    {
+        var conversation = new ResearchConversation();
+        var content = Content();
+        conversation.BeginExchange(content.RawInput);
+        var proposal = new ResearchConversationProposal(
+            content, FormulationReadiness.NeedsClarification, "Which session should be compared?");
+        conversation.AddAgentMessage("Please clarify the session.", [proposal]);
+        proposal.Reject();
+
+        var conversations = new Mock<IResearchConversationRepository>();
+        conversations.Setup(r => r.GetByIdAsync(conversation.Id, CancellationToken.None)).ReturnsAsync(conversation);
+        var agent = new Mock<IQuestionFormulationAgent>();
+        agent.Setup(a => a.RespondAsync(It.IsAny<QuestionFormulationRequest>(), CancellationToken.None))
+            .ReturnsAsync(new QuestionFormulationResult(
+                QuestionFormulationResultKind.Clarification, "Which currency pair should we compare?", [], null));
+        var service = new ResearchConversationService(
+            conversations.Object,
+            Mock.Of<IQuestionObservationArtifactRepository>(),
+            Mock.Of<IResearchQuestionRepository>(),
+            agent.Object,
+            Mock.Of<IResearchSharedContextProcessor>());
+
+        var result = await service.SendMessageAsync(conversation.Id, "Consider a different comparison.");
+
+        agent.Verify(a => a.RespondAsync(It.Is<QuestionFormulationRequest>(request =>
+            request.ConversationId == conversation.Id && request.ClarificationProposalId == null),
+            CancellationToken.None), Times.Once);
+        result.GetProposal(proposal.ProposalId).ReviewStatus.Should().Be(ProposalReviewStatus.Rejected);
+        result.Messages.Last().Content.Should().Be("Which currency pair should we compare?");
     }
 
     [Fact]

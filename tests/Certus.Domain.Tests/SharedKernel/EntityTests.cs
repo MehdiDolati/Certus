@@ -57,4 +57,24 @@ public class EntityTests
         var right = new TestEntity(Guid.NewGuid());
         (left != right).Should().BeTrue();
     }
+
+    [Fact]
+    public void Equals_Null_Should_Be_False()
+    {
+        var entity = new TestEntity(Guid.NewGuid());
+
+        entity.Equals(null).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Equals_Same_Id_But_Different_Type_Should_Be_False()
+    {
+        var id = Guid.NewGuid();
+        var left = new TestEntity(id);
+        var right = new OtherTestEntity(id);
+
+        left.Equals(right).Should().BeFalse();
+    }
+
+    private class OtherTestEntity(Guid id) : Entity(id) { }
 }

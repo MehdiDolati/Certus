@@ -28,6 +28,7 @@ public class PlatformConnectionTests
         connection.PlatformName.Should().Be("MetaTrader 4");
         connection.Config.Should().Be(config);
         connection.CreatedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(1));
+        connection.PortfolioDeploymentId.Should().BeNull();
     }
 
     [Fact]
@@ -48,7 +49,31 @@ public class PlatformConnectionTests
         connection.DomainEvents.Should().ContainSingle(e => e is PlatformConnectionCreated);
 
         var domainEvent = connection.DomainEvents.OfType<PlatformConnectionCreated>().First();
+        domainEvent.EventId.Should().NotBeEmpty();
+        domainEvent.OccurredOn.Kind.Should().Be(DateTimeKind.Utc);
         domainEvent.ConnectionId.Should().Be(connection.Id);
         domainEvent.PlatformId.Should().Be("metatrader4");
+    }
+
+    [Fact]
+    public void LinkDeployment_Should_Set_PortfolioDeploymentId()
+    {
+        var connection = PlatformConnection.Create("metatrader4", "MetaTrader 4", new PlatformConfig());
+        var deploymentId = Guid.NewGuid();
+
+        connection.LinkDeployment(deploymentId);
+
+        connection.PortfolioDeploymentId.Should().Be(deploymentId);
+    }
+
+    [Fact]
+    public void ClearDeploymentLink_When_Linked_Should_Reset_PortfolioDeploymentId()
+    {
+        var connection = PlatformConnection.Create("metatrader4", "MetaTrader 4", new PlatformConfig());
+        connection.LinkDeployment(Guid.NewGuid());
+
+        connection.ClearDeploymentLink();
+
+        connection.PortfolioDeploymentId.Should().BeNull();
     }
 }

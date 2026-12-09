@@ -76,15 +76,27 @@ public class ResearchQuestionIntegrationTests : IClassFixture<CustomWebApplicati
     [Fact]
     public async Task ResearchQuestionIntegration_DuplicateText_Should_HaveSeparateIdentitiesAndNewestFirst()
     {
-        using var scope = _factory.Services.CreateScope();
-        var service = scope.ServiceProvider.GetRequiredService<IResearchQuestionService>();
-        var older = await service.CreateAsync("Duplicate question");
+        using var creationScope = _factory.Services.CreateScope();
+        var creationService = creationScope.ServiceProvider.GetRequiredService<IResearchQuestionService>();
+        var older = await creationService.CreateAsync("Duplicate question");
         await Task.Delay(20);
-        var newer = await service.CreateAsync("Duplicate question");
+        var newer = await creationService.CreateAsync("Duplicate question");
 
-        var result = await service.GetAllAsync();
+        using var listScope = _factory.Services.CreateScope();
+        var listService = listScope.ServiceProvider.GetRequiredService<IResearchQuestionService>();
+        var olderBefore = await listService.GetByIdAsync(older.Id);
+        var newerBefore = await listService.GetByIdAsync(newer.Id);
+        var result = await listService.GetAllAsync();
 
         newer.Id.Should().NotBe(older.Id);
+        newer.CreatedAt.Should().BeAfter(older.CreatedAt);
         result.Select(question => question.Id).Should().ContainInOrder(newer.Id, older.Id);
+
+        using var verificationScope = _factory.Services.CreateScope();
+        var verificationService = verificationScope.ServiceProvider.GetRequiredService<IResearchQuestionService>();
+        olderBefore.Should().Be(older);
+        newerBefore.Should().Be(newer);
+        (await verificationService.GetByIdAsync(older.Id)).Should().Be(olderBefore);
+        (await verificationService.GetByIdAsync(newer.Id)).Should().Be(newerBefore);
     }
 }

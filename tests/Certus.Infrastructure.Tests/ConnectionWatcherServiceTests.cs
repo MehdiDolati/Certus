@@ -9,6 +9,7 @@ using Certus.Domain.Platform.ValueObjects;
 using Certus.Infrastructure.Platform;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Certus.Infrastructure.Tests;
@@ -19,8 +20,10 @@ public class ConnectionWatcherServiceTests : IDisposable
         Path.GetTempPath(),
         $"certus-connection-watcher-{Guid.NewGuid():N}");
 
-    [Fact]
-    public async Task ExecuteAsync_Should_RestoreWatchersAndImportExistingFiles()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecuteAsync_Startup_Should_ContinueRestoringWatchersAndImportingFiles(bool injectFailures)
     {
         var directoryPath = Path.Combine(_root, "directory-connection");
         Directory.CreateDirectory(directoryPath);
@@ -39,17 +42,15 @@ public class ConnectionWatcherServiceTests : IDisposable
         var disabledConnection = CreateConnection(
             Path.Combine(_root, "disabled"),
             useFileWatcher: false);
-        var connections = new[]
-        {
-            directoryConnection,
-            fileConnection,
-            disabledConnection
-        };
+        var failedConnection = injectFailures ? CreateConnection(singleFilePath, useFileWatcher: true) : null;
+        var connections = new List<PlatformConnection> { directoryConnection, fileConnection, disabledConnection };
+        if (failedConnection is not null)
+            connections.Insert(0, failedConnection);
         var importsCompleted = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var repository = new FakePlatformConnectionRepository(connections);
-        var platformService = new RecordingPlatformService(importsCompleted);
-        var fileImportService = new RecordingFileImportService();
+        var platformService = new RecordingPlatformService(importsCompleted, injectFailures ? portfolioPath : null);
+        var fileImportService = new RecordingFileImportService(failedConnection?.Id);
 
         var services = new ServiceCollection();
         services.AddLogging();
@@ -81,6 +82,64 @@ public class ConnectionWatcherServiceTests : IDisposable
             (fileConnection.Id, singleFilePath)
         });
         platformService.Imports.Should().NotContain(item => item.ConnectionId == disabledConnection.Id);
+        if (failedConnection is not null)
+        {
+            fileImportService.DirectoryWatchRequests.Should().Contain(
+                (failedConnection.Id, fileConnectionDirectory, "portfolio_status.json"));
+            fileImportService.FileWatchRequests.Should().NotContain(item => item.ConnectionId == failedConnection.Id);
+        }
+    }
+
+    [Fact]
+    public async Task FileChanged_MatchingConnection_Should_ContinueImportingAfterFailure()
+    {
+        var connection = CreateConnection(Path.Combine(_root, "initial.json"), useFileWatcher: true);
+        var failingPath = Path.Combine(_root, "failed.json");
+        var changedPath = Path.Combine(_root, "changed.json");
+        var repository = new FakePlatformConnectionRepository([connection]);
+        var platformService = new RecordingPlatformService(importsCompleted: null, failingPath: failingPath);
+        using var fileImportService = new RecordingFileImportService(failingConnectionId: null);
+        using var provider = new ServiceCollection()
+            .AddSingleton<IPlatformConnectionRepository>(repository)
+            .AddScoped<IPlatformService>(_ => platformService)
+            .BuildServiceProvider();
+        using var watcher = new ConnectionWatcherService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            fileImportService,
+            NullLogger<ConnectionWatcherService>.Instance);
+
+        await watcher.StartAsync(CancellationToken.None);
+        await watcher.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Fake imports return completed tasks, so these events are handled inline.
+        fileImportService.RaiseFileChanged(Guid.NewGuid(), changedPath);
+        fileImportService.RaiseFileChanged(connection.Id, failingPath);
+        fileImportService.RaiseFileChanged(connection.Id, changedPath);
+
+        platformService.Imports.Should().Equal(
+            (connection.Id, failingPath),
+            (connection.Id, changedPath));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RepositoryFailure_Should_LogStartupError()
+    {
+        var failure = new IOException("Could not list platform connections in test.");
+        var repository = new FakePlatformConnectionRepository([], failure);
+        var logger = new RecordingLogger();
+        using var fileImportService = new RecordingFileImportService(failingConnectionId: null);
+        using var provider = new ServiceCollection()
+            .AddSingleton<IPlatformConnectionRepository>(repository)
+            .BuildServiceProvider();
+        using var watcher = new ConnectionWatcherService(
+            provider.GetRequiredService<IServiceScopeFactory>(), fileImportService, logger);
+
+        await watcher.StartAsync(CancellationToken.None);
+        await watcher.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
+
+        logger.Entries.Should().Equal((LogLevel.Error, "Failed to restore file watchers on startup", failure));
+        fileImportService.DirectoryWatchRequests.Should().BeEmpty();
+        fileImportService.FileWatchRequests.Should().BeEmpty();
     }
 
     private static PlatformConnection CreateConnection(string filePath, bool useFileWatcher) =>
@@ -104,13 +163,16 @@ public class ConnectionWatcherServiceTests : IDisposable
     }
 
     private sealed class FakePlatformConnectionRepository(
-        IReadOnlyList<PlatformConnection> connections) : IPlatformConnectionRepository
+        IReadOnlyList<PlatformConnection> connections,
+        Exception? getAllFailure = null) : IPlatformConnectionRepository
     {
         public Task<PlatformConnection?> GetByIdAsync(Guid id) =>
             Task.FromResult(connections.FirstOrDefault(connection => connection.Id == id));
 
         public Task<IReadOnlyList<PlatformConnection>> GetAllAsync() =>
-            Task.FromResult(connections);
+            getAllFailure is null
+                ? Task.FromResult(connections)
+                : Task.FromException<IReadOnlyList<PlatformConnection>>(getAllFailure);
 
         public Task<IReadOnlyList<PlatformConnection>> GetByPlatformAsync(string platformId) =>
             Task.FromResult<IReadOnlyList<PlatformConnection>>(
@@ -129,8 +191,26 @@ public class ConnectionWatcherServiceTests : IDisposable
         public void Update(PlatformConnection connection) { }
     }
 
+    private sealed class RecordingLogger : ILogger<ConnectionWatcherService>
+    {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception), exception));
+    }
+
     private sealed class RecordingPlatformService(
-        TaskCompletionSource<bool> importsCompleted) : IPlatformService
+        TaskCompletionSource<bool>? importsCompleted,
+        string? failingPath) : IPlatformService
     {
         private readonly ConcurrentQueue<(Guid ConnectionId, string FilePath)> _imports = new();
 
@@ -139,12 +219,14 @@ public class ConnectionWatcherServiceTests : IDisposable
         public Task ImportFromChangeAsync(Guid connectionId, string filePath)
         {
             _imports.Enqueue((connectionId, filePath));
-            if (_imports.Count == 3)
+            if (importsCompleted is not null && _imports.Count == 3)
             {
                 importsCompleted.TrySetResult(true);
             }
 
-            return Task.CompletedTask;
+            return filePath == failingPath
+                ? Task.FromException(new IOException("Import failed in test."))
+                : Task.CompletedTask;
         }
 
         public Task<PlatformConnectionDto> ConnectAsync(ConnectPlatformRequest request) =>
@@ -187,7 +269,7 @@ public class ConnectionWatcherServiceTests : IDisposable
             Task.FromException(new NotSupportedException());
     }
 
-    private sealed class RecordingFileImportService : IFileImportService
+    private sealed class RecordingFileImportService(Guid? failingConnectionId) : IFileImportService
     {
         private EventHandler<FileImportEventArgs>? _fileChanged;
 
@@ -196,6 +278,13 @@ public class ConnectionWatcherServiceTests : IDisposable
             add => _fileChanged += value;
             remove => _fileChanged -= value;
         }
+
+        public void RaiseFileChanged(Guid connectionId, string filePath) =>
+            _fileChanged?.Invoke(this, new FileImportEventArgs
+            {
+                ConnectionId = connectionId,
+                FilePath = filePath
+            });
 
         public List<(Guid ConnectionId, string Directory, string Pattern)> DirectoryWatchRequests { get; } = [];
         public List<(Guid ConnectionId, string FilePath)> FileWatchRequests { get; } = [];
@@ -206,8 +295,12 @@ public class ConnectionWatcherServiceTests : IDisposable
         public void StartWatchingFile(Guid connectionId, string filePath, string watcherKey) =>
             FileWatchRequests.Add((connectionId, filePath));
 
-        public void StartWatchingDirectory(Guid connectionId, string directory, string[] filePatterns) =>
+        public void StartWatchingDirectory(Guid connectionId, string directory, string[] filePatterns)
+        {
             DirectoryWatchRequests.Add((connectionId, directory, filePatterns[0]));
+            if (connectionId == failingConnectionId)
+                throw new IOException("Watcher setup failed in test.");
+        }
 
         public void StopWatching(Guid connectionId) { }
 

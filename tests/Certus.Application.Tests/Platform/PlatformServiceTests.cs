@@ -195,6 +195,67 @@ public class PlatformServiceTests
             "trades"), Times.Once);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConnectAsync_WithExistingDirectory_Should_WatchThatDirectoryForNewOrReusedConnection(
+        bool reuseConnection)
+    {
+        var directory = Directory.CreateTempSubdirectory("certus-platform-watch-");
+        try
+        {
+            const string platformId = "metatrader4";
+            var config = new PlatformConfig
+            {
+                PlatformType = PlatformType.MetaTrader4,
+                DataFormat = DataFormat.Json,
+                FilePath = directory.FullName,
+                UseFileWatcher = true
+            };
+            var existing = PlatformConnection.Create(platformId, "MetaTrader 4", config);
+            _statusStore.Set(existing.Id, ConnectionStatus.Disconnected.WithConnected());
+            _connectionRepoMock.Setup(r => r.GetByPlatformAndPathAsync(platformId, directory.FullName))
+                .ReturnsAsync(reuseConnection ? new[] { existing } : Array.Empty<PlatformConnection>());
+            _fileImportServiceMock.Setup(service => service.IsWatching(existing.Id)).Returns(false);
+
+            var plugin = new Mock<IPlatformPlugin>();
+            var adapter = new Mock<IPlatformAdapter>();
+            plugin.Setup(p => p.PluginName).Returns("MetaTrader 4");
+            plugin.Setup(p => p.CreateAdapter(It.IsAny<PlatformConfig>())).Returns(adapter.Object);
+            adapter.Setup(a => a.ConnectAsync(It.IsAny<PlatformConfig>()))
+                .ReturnsAsync(new PlatformConnectionResult { Success = true });
+            _pluginLoaderMock.Setup(loader => loader.GetPluginForPlatform(platformId)).Returns(plugin.Object);
+
+            var result = await _sut.ConnectAsync(new ConnectPlatformRequest
+            {
+                PlatformId = platformId,
+                FilePath = directory.FullName,
+                UseFileWatcher = true
+            });
+
+            result.Status.Should().Be(PlatformConnectionStatus.Connected);
+            if (reuseConnection)
+            {
+                result.Id.Should().Be(existing.Id);
+                _connectionRepoMock.Verify(r => r.AddAsync(It.IsAny<PlatformConnection>()), Times.Never);
+            }
+            else
+            {
+                _connectionRepoMock.Verify(r => r.AddAsync(It.Is<PlatformConnection>(c => c.Id == result.Id)), Times.Once);
+            }
+
+            _fileImportServiceMock.Verify(service => service.StartWatchingDirectory(
+                result.Id, directory.FullName,
+                It.Is<string[]>(patterns => patterns.SequenceEqual(new[] { "portfolio_status.json" }))), Times.Once);
+            _fileImportServiceMock.Verify(service => service.StartWatchingFile(
+                result.Id, Path.Combine(directory.FullName, "trades.json"), "trades"), Times.Once);
+        }
+        finally
+        {
+            directory.Delete();
+        }
+    }
+
     [Fact]
     public async Task DisconnectAsync_Should_Stop_Watching_And_Update_Status_Store()
     {
@@ -254,8 +315,11 @@ public class PlatformServiceTests
         (await service.GetDashboardAsync()).TotalConnections.Should().Be(1);
     }
 
-    [Fact]
-    public async Task ImportPortfolioAsync_Should_Create_Portfolio_From_Platform_Data()
+    [Theory]
+    [InlineData("My Portfolio", "My Portfolio")]
+    [InlineData(null, "Main Account")]
+    public async Task ImportPortfolioAsync_Should_Create_Portfolio_From_Platform_Data(
+        string? portfolioName, string expectedName)
     {
         var connection = CreateConnection();
         _connectionRepoMock.Setup(r => r.GetByIdAsync(connection.Id)).ReturnsAsync(connection);
@@ -273,17 +337,19 @@ public class PlatformServiceTests
         };
         _dataRepoMock.Setup(r => r.GetLatestPortfolioSnapshotAsync(connection.Id, "MT4_12345"))
             .ReturnsAsync(platformPortfolio);
-        _portfolioRepoMock.Setup(r => r.AddAsync(It.IsAny<Domain.RiskAndPortfolio.Aggregates.Portfolio>()))
-            .Returns(Task.CompletedTask);
+        _portfolioRepoMock.Setup(r => r.AddAsync(It.IsAny<Portfolio>())).Returns(Task.CompletedTask);
 
-        var result = await _sut.ImportPortfolioAsync(connection.Id, "MT4_12345", "My Portfolio");
+        var result = await _sut.ImportPortfolioAsync(connection.Id, "MT4_12345", portfolioName);
 
         result.Should().NotBeNull();
         result!.ExternalId.Should().Be("MT4_12345");
         result.Name.Should().Be("Main Account");
         result.CertusPortfolioId.Should().NotBeNull();
         result.Strategies.Should().HaveCount(1);
-        _portfolioRepoMock.Verify(r => r.AddAsync(It.IsAny<Domain.RiskAndPortfolio.Aggregates.Portfolio>()), Times.Once);
+        _portfolioRepoMock.Verify(r => r.AddAsync(It.Is<Portfolio>(portfolio =>
+            portfolio.Id == result.CertusPortfolioId && portfolio.Name == expectedName
+            && portfolio.PlatformConnectionId == connection.Id
+            && portfolio.ExternalPortfolioId == platformPortfolio.ExternalId)), Times.Once);
     }
 
     [Fact]
@@ -490,6 +556,8 @@ public class PlatformServiceTests
     public async Task GetConnectionAsync_Should_MapExistingConnection()
     {
         var connection = CreateConnection();
+        var status = ConnectionStatus.Disconnected.WithConnected().WithLastDataReceived();
+        _statusStore.Set(connection.Id, status);
         _connectionRepoMock.Setup(repository => repository.GetByIdAsync(connection.Id))
             .ReturnsAsync(connection);
 
@@ -498,6 +566,8 @@ public class PlatformServiceTests
         result.Should().NotBeNull();
         result!.Id.Should().Be(connection.Id);
         result.PlatformName.Should().Be(connection.PlatformName);
+        result.LastDataReceivedAt.Should().Be(status.LastDataReceivedAt!.Value.ToLocalTime());
+        result.LastDataReceivedAt!.Value.Kind.Should().Be(DateTimeKind.Local);
     }
 
     [Fact]
@@ -602,6 +672,33 @@ public class PlatformServiceTests
             from: now.AddDays(-5), to: now.AddDays(-1));
 
         result.TradesImported.Should().Be(1); // Only trade "2" falls in range
+    }
+
+    [Fact]
+    public async Task ImportTradesAsync_WithDateWindowExcludingAllRows_Should_NotImportOrSave()
+    {
+        const string strategyExternalId = "EA_01";
+        var connection = CreateConnection();
+        var from = new DateTime(2024, 1, 5, 0, 0, 0, DateTimeKind.Utc);
+        var to = from.AddDays(5);
+        _connectionRepoMock.Setup(r => r.GetByIdAsync(connection.Id)).ReturnsAsync(connection);
+        _dataRepoMock.Setup(r => r.GetTradesByStrategyAsync(connection.Id, strategyExternalId))
+            .ReturnsAsync([
+                new PlatformTrade { ExternalId = "before-window", StrategyExternalId = strategyExternalId, OpenTime = from.AddDays(-1) },
+                new PlatformTrade { ExternalId = "after-window", StrategyExternalId = strategyExternalId, OpenTime = to.AddDays(1) }
+            ]);
+
+        var result = await _sut.ImportTradesAsync(connection.Id, strategyExternalId, from, to);
+
+        result.TradesImported.Should().Be(0);
+        result.TradesSkipped.Should().Be(0);
+        result.TotalPnL.Should().Be(0m);
+        result.EarliestTrade.Should().BeNull();
+        result.LatestTrade.Should().BeNull();
+        result.Errors.Should().BeEmpty();
+        _tradeRepoMock.Verify(r => r.GetByExternalIdAsync(It.IsAny<string>()), Times.Never);
+        _tradeRepoMock.Verify(r => r.AddAsync(It.IsAny<ImportedTrade>()), Times.Never);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(), Times.Never);
     }
 
     [Fact]
@@ -724,23 +821,24 @@ public class PlatformServiceTests
         _connectionRepoMock.Verify(r => r.AddAsync(It.IsAny<PlatformConnection>()), Times.Never);
     }
 
-    [Fact]
-    public async Task GetDashboardAsync_Should_Detect_Stale_Connection()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetDashboardAsync_Should_Detect_Stale_Connection(bool configureFilePath)
     {
-        // Arrange - create a real temp dir with portfolio file
-        var tempDir = Path.Combine(Path.GetTempPath(), $"certus_test_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        var portfolioFile = Path.Combine(tempDir, "portfolio_status.json");
-        File.WriteAllText(portfolioFile, "{}");
-
+        var directory = Directory.CreateTempSubdirectory("certus-platform-stale-");
         try
         {
+            var portfolioFile = Path.Combine(directory.FullName, "portfolio_status.json");
+            File.WriteAllText(portfolioFile, "{}");
+            File.SetLastWriteTimeUtc(portfolioFile, DateTime.UtcNow.AddMinutes(-5));
+
             var config = new PlatformConfig
             {
                 PlatformType = PlatformType.MetaTrader4,
                 DataFormat = DataFormat.Json,
-                FilePath = tempDir,
-                StaleThresholdSeconds = 0 // immediate staleness for testing
+                FilePath = configureFilePath ? portfolioFile : directory.FullName,
+                StaleThresholdSeconds = 60
             };
             var connection = PlatformConnection.Create("metatrader4", "MetaTrader 4", config);
             _statusStore.Set(connection.Id, ConnectionStatus.Disconnected.WithConnected());
@@ -752,17 +850,15 @@ public class PlatformServiceTests
             _portfolioRepoMock.Setup(r => r.GetAllAsync())
                 .ReturnsAsync(new List<Domain.RiskAndPortfolio.Aggregates.Portfolio>());
 
-            // Act
             var result = await _sut.GetDashboardAsync();
 
-            // Assert - with threshold=0, any file is stale
             result.Connections.Should().HaveCount(1);
             result.Connections[0].Status.Should().Be(PlatformConnectionStatus.Error);
             result.Connections[0].ErrorMessage.Should().Contain("stale");
         }
         finally
         {
-            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            directory.Delete(recursive: true);
         }
     }
 
@@ -1144,12 +1240,14 @@ public class PlatformServiceTests
     {
         var connection = CreateConnection();
         const string filePath = @"C:\MT4\Data\portfolio_status.json";
-        var portfolio = new Portfolio(
-            Guid.NewGuid(),
-            "Existing portfolio",
-            0,
-            0,
-            new Money(1_000m, Currency.USD));
+        Portfolio NewPortfolio(string name) => new(Guid.NewGuid(), name, 0, 0, new Money(1_000m, Currency.USD));
+
+        var unlinked = NewPortfolio("Unlinked portfolio");
+        var otherConnection = NewPortfolio("Portfolio on another connection");
+        otherConnection.SetPlatformReference(CreateConnection().Id, "portfolio-1");
+        var otherExternalId = NewPortfolio("Another portfolio on the same connection");
+        otherExternalId.SetPlatformReference(connection.Id, "portfolio-2");
+        var portfolio = NewPortfolio("Existing portfolio");
         portfolio.SetPlatformReference(connection.Id, "portfolio-1");
         var changedTrade = new ImportedTrade { ExternalId = "101", Profit = 2m };
         var unchangedTrade = new ImportedTrade { ExternalId = "102", Profit = 3m };
@@ -1183,7 +1281,7 @@ public class PlatformServiceTests
         _fileImportServiceMock.Setup(service => service.ReadFileAsync(filePath))
             .ReturnsAsync("portfolio data");
         _portfolioRepoMock.Setup(repository => repository.GetAllAsync())
-            .ReturnsAsync([portfolio]);
+            .ReturnsAsync([unlinked, otherConnection, otherExternalId, portfolio]);
         _tradeRepoMock.Setup(repository => repository.GetByExternalIdAsync("101"))
             .ReturnsAsync(changedTrade);
         _tradeRepoMock.Setup(repository => repository.GetByExternalIdAsync("102"))
@@ -1201,6 +1299,9 @@ public class PlatformServiceTests
 
         portfolio.AllocatedCapital.Amount.Should().Be(20_000m);
         portfolio.LastSyncedAt.Should().NotBeNull();
+        _portfolioRepoMock.Verify(repository => repository.Update(portfolio), Times.Once);
+        _portfolioRepoMock.Verify(repository => repository.Update(It.Is<Portfolio>(p => p.Id != portfolio.Id)), Times.Never);
+        _portfolioRepoMock.Verify(repository => repository.AddAsync(It.IsAny<Portfolio>()), Times.Never);
         changedTrade.Profit.Should().Be(5m);
         _tradeRepoMock.Verify(repository => repository.Update(changedTrade), Times.Once);
         _tradeRepoMock.Verify(repository => repository.Update(unchangedTrade), Times.Never);

@@ -6,19 +6,27 @@
 
 ## Summary
 
-Verify E1.1 against the [existing Research Question workflow](../002-research-question/spec.md). Reuse the Dashboard's create/list and detail pages, `IResearchQuestionService`, and the existing Research repository and records. The [approved clarifications](./spec.md#clarifications) keep the exact draft in the open form after a failed save, for manual retry only. During the initial list load, the form remains editable while **Save** is disabled with a loading explanation. Either a successful load or a load error restores manual saving; nothing is queued or saved automatically.
-
-Add only missing acceptance evidence or the smallest correction demonstrated by a failing acceptance test. The manual flow remains independent of AI and external providers.
+Reuse the implemented [Research Question workflow](../002-research-question/spec.md) and its
+[approved clarifications](./spec.md#clarifications). The direct create/list/detail workflow and
+its acceptance tests are unchanged by this planning pass. T023 is the only open task; migrate
+its release verification to [Constitution v2.0.0, Principle IV](../../.specify/memory/constitution.md#iv-test-first-and-scoped-100-coverage-non-negotiable)
+without discarding the earlier results or reopening completed tasks.
 
 ## Technical Context
 
-**Language/Version**: C# targeting .NET 10 (`net10.0`).
+**Language/Version**: C# targeting .NET 10 (`net10.0`), with PowerShell for test orchestration.
 
 **Primary Dependencies**: ASP.NET Core Blazor Server, MudBlazor 7.x, EF Core 9 and its SQL Server provider. No production dependency changes.
 
 **Storage**: Existing Certus SQL Server database, `CertusDbContext`, and `ResearchQuestions` migration. The open form's draft is transient; no persisted draft or schema change is needed. In-memory SQLite fixtures validate EF behavior, not process-restart durability.
 
 **Testing**: xUnit, FluentAssertions, Moq, NetArchTest, and the existing Playwright Dashboard E2E project. Use isolated loopback hosts for controlled browser cases and isolated SQL Server for process-restart durability. The Component suite uses bUnit 1.35.x with AngleSharp 1.5.0 after the separate compatibility repair. Do not add coverage that depends on bUnit 2.x.
+
+**Scoped Coverage Tooling (planned)**: Reuse Coverlet 6.0.4 and capture native point-level
+JSON from one verified Release build. Implement a small .NET 10 verifier with strict JSON and
+PE/PDB validation, plus a PowerShell collection runner for Windows and Ubuntu CI. Define a
+separate full-scope collection profile; the existing settings and reports are historical for
+this gate. See the [verification contract](./contracts/scoped-coverage.md).
 
 **Target Platform**: The existing Dashboard deployment, including local single-researcher use.
 
@@ -28,7 +36,9 @@ Add only missing acceptance evidence or the smallest correction demonstrated by 
 
 **Constraints**: Text round-trips verbatim; only blank input is rejected by the question rule. Keep the initial list read and submission sequential on the shared scoped context. Manual operations remain provider-independent and do not change the record on read. Persian/English and LTR/RTL are presentation concerns, not stored attributes.
 
-**Scale/Scope**: One researcher; create, list, get by reference, and view only. No new accounts, E1.2 review/edit/status, E1.3 refinement, or new pagination requirement.
+**Scale/Scope**: One researcher; create, list, get by reference, and view only. No new accounts,
+E1.2 review/edit/status, E1.3 refinement, or new pagination requirement. The release verification
+covers the three production layers as required by the constitution, not just changed E1.1 files.
 
 ## Constitution Check
 
@@ -36,23 +46,46 @@ Add only missing acceptance evidence or the smallest correction demonstrated by 
 
 | Principle / constraint | Pre-research check | Post-design status |
 |---|---|---|
-| I. Spec-Driven Development | **Pass** — AC-001 through AC-009 define the acceptance baseline. | **Pass for the design** — Apply the clarified AC-003 and AC-005. Record the [Test Mapping](../README.md#how-specs-map-to-tests) and get approval for the relevant tests before any production change. |
-| II. Clean Architecture | **Pass** — Keep Research ownership and the existing layers. | **Pass** — No bounded-context references, projects, endpoints, or migrations added. Domain owns the repository contract; Infrastructure implements it. |
+| I. Spec-Driven Development | **Pass** — AC-001 through AC-009 define the acceptance baseline. | **Pass for the design** — Retain the approved Test Mapping and regressions. Write and approve verification-tool tests before implementing the verifier; require approval for any new production behavior tests. |
+| II. Clean Architecture | **Pass** — Keep Research ownership and the existing layers. | **Pass** — No bounded-context references, production projects, endpoints, or migrations added. Verification tools are outside the application dependency graph. |
 | III. Research Before Trading | **Pass** — Record a question, not a research or trading decision. | **Pass** — No extra artifact, experiment, strategy, or trading behavior is introduced. |
-| IV. Test-First and Coverage | **Pass** — Reuse coverage and require a failing regression before a change. | **Pass for the design** — Test approval, full CI order and 100% Domain/Application/Infrastructure/architecture gates remain required; the focused run does not establish full coverage. |
+| IV. Test-First and Scoped 100% Coverage | **Pending verification** — Historical per-suite percentages do not prove v2.0.0 compliance. | **Design aligned; release gate open** — Require valid same-build evidence, raw and adjusted line and branch results, and 100% after only reviewed exceptions. All NetArchTest rules still pass as a required check. |
 | V. Progressive Autonomy and Transparency | **Pass** — Direct human input, with explicit success and failure states. | **Pass** — Saving and retrying require explicit submission. Loading never queues a save, and the manual path calls no provider. |
-| Persistence and UI constraints | **Pass** — Reuse the agreed migration, DI and test setup. | **Pass for the design** — Keep sequential awaits, one open SQLite connection per in-memory fixture, and tracker clearing when required. Verify the initial list save restriction and controlled detail-response ordering. |
+| Persistence and UI constraints | **Pass** — Reuse the agreed migration, DI and test setup. | **Pass for the design** — Keep sequential awaits, one open SQLite connection per in-memory fixture, and tracker clearing when required. Retain the verified list, detail, and restart checks. |
 | Component dependency | The existing bUnit 2.15.2 pin did not satisfy the [constitution](../../.specify/memory/constitution.md#architecture-constraints). | **Pass** — The separately reviewed [PR #71](https://github.com/MehdiDolati/Certus/pull/71) restores bUnit 1.35.x and compatible fixtures. The full Component suite passed on `005-manual-research-questions`. |
 
-**Post-design gate: clear for implementation preparation.** T002 is verified on the feature branch, and reviewer sign-off is recorded in the [requirements checklist](./checklists/requirements.md) and [manual workflow checklist](./checklists/manual-workflow.md). Runtime acceptance remains pending. Complete T004's Test Mapping and obtain approval for the relevant tests before changing production code.
+**Post-design gate: ready for verification-tooling work; release is blocked.** T001–T022 and
+reviewer sign-off are preserved. No exceptions are approved by this plan. T023 requires a
+validated verifier, a reviewed ledger, and a new passing run under v2.0.0; prior failing coverage
+results stay historical. Do not mark T023 complete from this plan alone.
 
 ## Validation Strategy
 
-1. Reuse the existing checks mapped in [Phase 0 research](./research.md). The earlier planning run passed 34 Research/Architecture tests and 13 diagnostic Component tests before the dependency repair. For T002, restoring and running `dotnet test tests/Certus.ComponentTests/Certus.ComponentTests.csproj --no-restore --verbosity minimal` on the repaired feature checkout resolved bUnit 1.35.3 and AngleSharp 1.5.0: **44 passed, 0 failed, 0 skipped**. This verifies Component compatibility, not E1.1 runtime acceptance.
-2. Complete the acceptance-criterion-to-test-method mapping and review the relevant tests before any production fix. Record runtime results separately from specification review.
-3. Use the [quickstart](./quickstart.md#3-verify-degraded-cases-and-presentation) for the controlled browser cases. For AC-003, inject a pre-commit failure and verify exact draft retention and no background retry, then recover with a manual save. For AC-005, hold the initial list request pending and verify the editable form, disabled **Save**, and loading explanation. Resolve the request successfully and with an error in separate runs. Neither can start a save on its own.
-4. Retain the detail-response ordering, provider-independence, actual SQL Server-backed restart, and direction-readiness checks. Use a server-side observation point at each applicable provider boundary; a passing test against a single fake agent is insufficient. Assign any reproduced failure to the responsible route or layer.
-5. Change production code only after an approved acceptance regression fails for the expected reason. Keep changes at the smallest responsible layer, then rerun the focused regressions and full CI sequence with the constitutional coverage gates. If existing code passes the relevant checks, leave it in place.
+The [quickstart](./quickstart.md) records the verified bUnit repair (44 Component tests), the
+pre-fix and passing 17-case feature runs, the isolated SQL Server process restart, and the prior
+CI-order results. Retain the required regressions, provider independence, direction readiness,
+and separate SQL Server restart evidence. Any new production fix still requires a reproduced,
+approved acceptance regression; leave passing behavior unchanged.
+
+### T023 — scoped coverage verification
+
+1. Implement and test the [verification contract](./contracts/scoped-coverage.md). Prove that the
+   pinned full-scope inventory matches the production artifacts and native branch coordinates.
+   Missing or ambiguous points, unmatched artifacts, and malformed or unapproved exceptions must
+   stop verification. Do not substitute historical Cobertura counts for a native point inventory.
+2. Align `AGENTS.md`, `ARCHITECTURE_PLAN.md`, `specs/README.md`, and the coverage portion of
+   `.github/workflows/build.yml` with v2.0.0 during implementation. Preserve workflow triggers,
+   restore/Release build, Domain → Application → Infrastructure → Integration → Architecture
+   order, and the publish dependency on a passing gate. Confirm CI uses an SDK supporting
+   `net10.0`; if setup is incompatible, record and resolve that prerequisite explicitly.
+3. Collect from one verified Release build. Report raw missed points and distinguish reachable
+   behavior needing tests from candidate exceptions. Test EF materialization at the appropriate
+   integration boundary. Document and obtain review for exact exceptions in the ledger before
+   applying them; no approval or broader file filter is carried over from the old runsettings.
+4. Verify the required test results and produce raw and adjusted line and branch counts per layer.
+   The gate requires 100% adjusted line and branch coverage in each layer, no unresolved input or
+   instrumentation gaps, and passing required behavioral evidence. A missing or skipped check is
+   not a pass. Keep T023 unchecked otherwise.
 
 ## Project Structure
 
@@ -66,7 +99,8 @@ specs/005-manual-research-questions/
 ├── data-model.md
 ├── quickstart.md
 ├── contracts/
-│   └── dashboard-research-questions.md
+│   ├── dashboard-research-questions.md
+│   └── scoped-coverage.md
 └── tasks.md                           # Phase 2 output, not generated by this plan
 ```
 
@@ -109,6 +143,14 @@ tests/
 
 **Structure Decision**: Keep the existing layered deployment and database. The [data model](./data-model.md) and [Dashboard contract](./contracts/dashboard-research-questions.md) require no new project, migration, public API, or production provider adapter. Faults, delays, and recording adapters are test-only.
 
+**Planned T023 paths**: Add the verifier and its fixture tests under `tools/Certus.CoverageVerifier/`
+and `tests/Certus.CoverageVerifier.Tests/`, with orchestration under `tools/coverage/`. The raw
+profile and reviewed ledger are `coverage/scoped.runsettings` and `coverage/scoped-exceptions.json`.
+Run verifier tests as additional tooling checks without replacing or reordering the five current
+suites. Put run-specific manifests, inventories and reports under ignored `TestResults/`.
+
 ## Complexity Tracking
 
-No exception is requested for E1.1. Component compatibility was restored by a separately reviewed test-tooling change, without changing production dependencies or waiving the constitutional requirement.
+No constitutional waiver or coverage exception is approved by this plan. The independent
+inventory adapter and scoped verifier are test tooling needed to prove the gate without hiding
+points. They do not add production dependencies or change the separately repaired Component suite.

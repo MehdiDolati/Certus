@@ -95,6 +95,20 @@ public class ResearchQuestionRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ResearchQuestionRepository_GetByIdUnknown_Should_NotSubstituteSavedQuestion()
+    {
+        var known = new ResearchQuestion("A known question");
+        await _repository.AddAsync(known);
+        await _repository.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var missing = await _repository.GetByIdAsync(Guid.NewGuid());
+
+        missing.Should().BeNull();
+        (await _repository.GetAllAsync()).Select(question => question.Id).Should().Equal(known.Id);
+    }
+
+    [Fact]
     public async Task ResearchQuestionRepository_GetByIdFailure_Should_WrapDatabaseException()
     {
         await _db.Database.ExecuteSqlRawAsync("DROP TABLE ResearchQuestions");

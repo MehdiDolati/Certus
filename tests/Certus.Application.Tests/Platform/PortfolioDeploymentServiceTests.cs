@@ -260,6 +260,22 @@ public class PortfolioDeploymentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task DeriveMT4Path_WithRootDirectory_Should_UseRootAsDataPath()
+    {
+        var root = Path.GetPathRoot(_testFolder)!;
+        var connection = PlatformConnection.Create(
+            "MetaTrader4", "MT4",
+            new PlatformConfig { PlatformType = PlatformType.MetaTrader4, FilePath = root });
+        _connectionRepoMock.Setup(r => r.GetByIdAsync(connection.Id)).ReturnsAsync(connection);
+
+        var result = await _sut.DeriveMT4PathAsync(connection.Id);
+
+        result.Success.Should().BeTrue();
+        result.MT4DataPath.Should().Be(root);
+        result.ExpertsPath.Should().Be(Path.Combine(root, "MQL4", "Experts"));
+    }
+
+    [Fact]
     public async Task DeriveMT4Path_Should_Derive_From_File_Path()
     {
         // Create a fake MT4 structure: MT4Root/Certus/portfolio_status.json

@@ -2,7 +2,10 @@
 
 **Feature**: [E1.1 — Direct research-question entry](./spec.md) | **Date**: 2026-12-08
 
-## Decisions
+## Historical design and acceptance baseline
+
+These notes describe the pre-implementation design and test gaps. Current implementation and
+verification results are recorded in [quickstart.md](./quickstart.md).
 
 ### Reuse the existing Research question path
 
@@ -66,4 +69,74 @@ The ordinary save/list/retrieve/view path is the baseline. The earlier passing t
 
 The earlier [quickstart diagnostic run](./quickstart.md#1-run-the-baseline) used cached dependencies (`--no-restore`): Domain 8, Application 7, Infrastructure 6, Integration 3, Architecture 10 (unfiltered), and Component 13. **47 passed, 0 failed, 0 skipped.** Component counts are diagnostic because of the version mismatch. No tests were rerun for this plan refresh. The earlier run did not execute a browser session, a SQL Server restart, the provider-sentinel scenarios or controlled timing cases, or measure full coverage.
 
-Both UX clarifications are resolved in the specification. The remaining work is acceptance evidence or conditional, test-first corrections within the existing design. The separate Component dependency gate remains blocked.
+Both UX clarifications are resolved and their regressions passed. The original bUnit mismatch was
+resolved by [PR #71](https://github.com/MehdiDolati/Certus/pull/71); the preceding notes describe the
+pre-repair planning baseline. The [quickstart](./quickstart.md) records implementation and restart
+results. T023 is the only open task.
+
+## T023 coverage research — Constitution v2.0.0
+
+### Collect coverage points from one verified Release build
+
+- **Decision**: Use the existing Coverlet VSTest collector (`coverlet.collector` 6.0.4) with a
+  separate full-scope profile emitting native JSON and Cobertura. Build once in Release and run
+  the contributing suites without rebuilding. Retain one primary `coverage.json` per suite and
+  tie it to the test result, source snapshot, instrumentation profile, and production DLL/PDB
+  fingerprints. Only the three production assemblies are measured for this gate.
+- **Rationale**: Current Release copies of the production binaries and symbols match across the
+  contributing test projects. Native JSON retains documents, types, methods, line hits, and
+  branch `Line`, `Offset`, `EndOffset`, `Path`, `Ordinal`, and `Hits`. Cobertura summaries do not
+  establish which individual branch outcomes two suites share. TRX may contain a second copy of
+  the collector attachment; it is not another measurement.
+- **Alternatives considered**: Averaging suite percentages, adding covered-branch counts, or
+  combining older runs can each create a false pass. Keep the earlier Cobertura figures as
+  historical measurements rather than translating them into scoped coverage.
+
+### Establish an independent inventory and combine compatible hits
+
+- **Decision**: Produce a full same-build zero-hit inventory using Coverlet's pinned preparation
+  and reporting engine on disposable copies, independent of the suite reports. Validate the
+  adapter in the tooling task and audit scoped assemblies against their matching PE/PDB metadata
+  for omissions. Merge matching hits by point, using separate line and native branch identities;
+  a point is covered if any compatible suite hits it. Missing required inputs, missing modules,
+  different builds, or incomplete inventories block the gate.
+- **Rationale**: The gate covers all reachable, supported behavior in those production layers,
+  not just E1.1 or a single suite. An inventory assembled only from the submitted reports cannot
+  detect points omitted by every suite. Same-build integration tests can supply hits for EF
+  materialization, such as the fresh-scope Research read. A browser or SQL Server process check
+  is behavioral evidence, not a coverage hit without compatible instrumentation.
+- **Alternatives considered**: Coverlet `MergeWith` combines hits but does not establish
+  provenance or a complete denominator. Treating a missing module or functional pass as full
+  coverage also hides gaps. If the pinned inventory adapter or instrumentation audit cannot
+  account for scoped points, do not proceed with a percentage-based approximation.
+
+### Apply only reviewed, exact exceptions after collection
+
+- **Decision**: Collect raw points first. Apply only specific, version-controlled exceptions with
+  evidence and reviewer approval in the adjusted report. The new ledger starts empty. Do not
+  inherit the migration-tree filter in [coverage.runsettings](../../coverage.runsettings). Assess
+  only exact points meeting Principle IV after raw collection and review.
+- **Rationale**: Raw and adjusted numbers must be independently reproducible. The existing
+  migration tree includes [authored SQL backfill](../../src/Certus.Infrastructure/Migrations/20260720120659_AddEANamesAndFixBackfill.cs),
+  so the tree is not wholly generated. Reachable error paths and EF materializers still need test
+  evidence. A candidate description, previous filter, or implicit collector omission is not approval.
+- **Alternatives considered**: Broad file filters, percentage waivers, and exempting a whole member
+  for one unreachable branch would hide supported behavior.
+
+### Preserve existing tests and enforce the new gate before publish
+
+- **Decision**: Plan a small .NET 10 verifier in `tools/Certus.CoverageVerifier/` and a thin
+  PowerShell collection runner in `tools/coverage/`. Maintain Domain → Application → Infrastructure
+  → Integration → Architecture order, all NetArchTest rules, and separate E1.1 feature, RTL/LTR,
+  and SQL Server restart checks. Align repository guidance and existing CI verification before
+  publish. The [proposed contract](./contracts/scoped-coverage.md) defines the inputs and result.
+- **Rationale**: .NET supplies strict JSON parsing and PE/PDB metadata readers; PowerShell can
+  invoke the existing test projects and capture their artifacts. [The current workflow](../../.github/workflows/build.yml)
+  runs the five test suites but does not enforce a coverage gate. A scoped verifier must add
+  enforcement, not replace any behavioral check.
+- **Alternatives considered**: An external merge package adds a dependency without establishing
+  the required provenance. Moving browser and Docker-dependent checks into the normal CI sequence
+  would change unrelated gates. Keep those checks separate and require them for feature acceptance.
+
+No policy clarification is outstanding. Implementing and proving the verifier, reviewing
+candidate exceptions, and obtaining new passing evidence remain work; none is approved by this plan.

@@ -28,8 +28,10 @@ public class ResearchConversationRepositoryTests : IAsyncLifetime
         _repository = new ResearchConversationRepository(_db);
     }
 
-    [Fact]
-    public async Task ResearchConversationRepository_RoundTrip_Should_PreserveMessageOrderAndOutcome()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResearchConversationRepository_RoundTrip_Should_PreserveMessageOrderAndOutcome(bool readFromList)
     {
         var conversation = new ResearchConversation();
         conversation.BeginExchange("Initial idea");
@@ -70,10 +72,15 @@ public class ResearchConversationRepositoryTests : IAsyncLifetime
         await _repository.SaveChangesAsync();
         _db.ChangeTracker.Clear();
 
-        var loaded = await _repository.GetByIdAsync(conversation.Id);
+        var loaded = readFromList
+            ? (await _repository.GetAllAsync()).Should().ContainSingle().Which
+            : await _repository.GetByIdAsync(conversation.Id);
 
+        if (readFromList)
+            _db.ChangeTracker.Entries().Should().BeEmpty();
         loaded.Should().NotBeNull();
-        loaded!.Messages.Select(message => message.Content)
+        loaded!.Id.Should().Be(conversation.Id);
+        loaded.Messages.Select(message => message.Content)
             .Should().ContainInOrder("Initial idea", "A follow-up detail", "A clarification question");
         loaded.Status.Should().Be(ResearchConversationStatus.Completed);
         loaded.Outcome.Should().Be(ResearchConversationOutcome.DraftsReady);
@@ -136,6 +143,18 @@ public class ResearchConversationRepositoryTests : IAsyncLifetime
 
         await act.Should().ThrowAsync<ResearchConversationPersistenceException>()
             .Where(exception => exception.InnerException != null);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_QueryFails_Should_WrapSqliteException()
+    {
+        await _db.Database.ExecuteSqlRawAsync("DROP TABLE ResearchConversations");
+
+        var act = () => _repository.GetByIdAsync(Guid.NewGuid());
+
+        var failure = await act.Should().ThrowAsync<ResearchConversationPersistenceException>();
+        failure.Which.Message.Should().Be("Could not retrieve the research conversation.");
+        failure.Which.InnerException.Should().BeOfType<SqliteException>();
     }
 
     [Fact]

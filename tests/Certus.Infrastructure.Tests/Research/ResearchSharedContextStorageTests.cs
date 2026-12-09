@@ -130,6 +130,38 @@ public class ResearchSharedContextStorageTests
     }
 
     [Fact]
+    public async Task LoadAsync_ContentOverUrlByteLimit_Should_AllowFileReferenceButRejectUrlReference()
+    {
+        const int urlLimitBytes = 2 * 1024 * 1024;
+        var text = new string('a', urlLimitBytes - 1) + "é";
+        var bytes = Encoding.UTF8.GetBytes(text);
+        var root = CreateTemporaryPath();
+        var store = new LocalResearchContentStore(root);
+        var processor = new ResearchSharedContextProcessor(store);
+
+        try
+        {
+            var stored = await store.StoreAsync(bytes, CancellationToken.None);
+            SharedContextReference CreateReference(SharedContextKind kind, string? originalUrl) =>
+                new(kind, "notes.txt", originalUrl, stored.StorageKey, "text/plain", bytes.Length,
+                    stored.ContentHash, ContentExtractionStatus.Ready);
+            var urlReference = CreateReference(SharedContextKind.UserProvidedUrl, "https://research.example/notes.txt");
+            var fileReference = CreateReference(SharedContextKind.UploadedTextFile, null);
+
+            var loadUrl = () => processor.LoadAsync(urlReference, CancellationToken.None);
+            await loadUrl.Should().ThrowAsync<InvalidOperationException>().WithMessage("*permitted size*");
+
+            var loaded = await processor.LoadAsync(fileReference, CancellationToken.None);
+            loaded.Content.Should().Be(text);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task LocalResearchContentStore_StoreReadAndDelete_Should_UseOpaqueKeyAndEnforceReadLimit()
     {
         var root = CreateTemporaryPath();

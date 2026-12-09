@@ -40,20 +40,21 @@ public class QuestionObservationArtifactTests
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public void QuestionObservationArtifact_EmptyStorageLocation_Should_RejectApproval(string storageLocation)
+    public void QuestionObservationArtifact_EmptyStorageLocation_Should_RejectApproval(string? storageLocation)
     {
         var act = () => QuestionObservationArtifact.CreateApproved(
             "Volatility observation",
             Guid.NewGuid(),
             Guid.NewGuid(),
             null,
-            storageLocation,
+            storageLocation!,
             Content(),
             DateTime.UtcNow);
 
-        act.Should().Throw<ArgumentException>();
+        act.Should().Throw<ArgumentException>().WithParameterName(nameof(storageLocation));
     }
 
     [Fact]

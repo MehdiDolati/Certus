@@ -55,6 +55,13 @@ public sealed class ResearchQuestionRepository : IResearchQuestionRepository
         }
         catch (Exception exception) when (exception is DbUpdateException or DbException)
         {
+            // A failed insert must not be carried over into a later manual retry.
+            var pendingQuestions = _db.ChangeTracker.Entries<ResearchQuestion>()
+                .Where(entry => entry.State == EntityState.Added)
+                .ToArray();
+            foreach (var entry in pendingQuestions)
+                entry.State = EntityState.Detached;
+
             throw new ResearchQuestionPersistenceException("Could not save the research question.", exception);
         }
     }

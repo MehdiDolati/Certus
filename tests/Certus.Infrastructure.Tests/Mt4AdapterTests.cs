@@ -311,6 +311,78 @@ public class Mt4AdapterTests : IDisposable
         (await adapter.GetStrategiesAsync("portfolio-1")).Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task GetPortfoliosAsync_NotConnected_Should_RejectRead()
+    {
+        var (adapter, _) = CreateAdapter(Path.Combine(_testDir, "portfolio_status.json"));
+
+        var read = () => adapter.GetPortfoliosAsync();
+
+        await read.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Not connected*");
+    }
+
+    [Fact]
+    public async Task GetPortfoliosAsync_PortfolioWithoutStrategies_Should_ReturnEmptyStrategyList()
+    {
+        var path = Path.Combine(_testDir, "portfolio_status.json");
+        await File.WriteAllTextAsync(path, """{"portfolio":{"id":"account-1","name":"Test account"}}""");
+        var (adapter, config) = CreateAdapter(path);
+        (await adapter.ConnectAsync(config)).Success.Should().BeTrue();
+
+        var portfolios = await adapter.GetPortfoliosAsync();
+
+        var portfolio = portfolios.Should().ContainSingle().Which;
+        portfolio.ExternalId.Should().Be("account-1");
+        portfolio.Strategies.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{\"trades\":null}")]
+    [InlineData("null")]
+    public async Task GetTradesAsync_MissingTradeFeed_Should_ReturnEmpty(string? tradesJson)
+    {
+        var portfolioPath = Path.Combine(_testDir, "portfolio_status.json");
+        await File.WriteAllTextAsync(portfolioPath, "{}");
+        if (tradesJson is not null)
+            await File.WriteAllTextAsync(Path.Combine(_testDir, "trades.json"), tradesJson);
+        var (adapter, config) = CreateAdapter(portfolioPath);
+        (await adapter.ConnectAsync(config)).Success.Should().BeTrue();
+
+        var trades = await adapter.GetTradesAsync("strategy-1");
+
+        trades.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetTradesAsync_OptionalDateBounds_Should_IncludeTradesOnEachBoundary()
+    {
+        var portfolioPath = Path.Combine(_testDir, "portfolio_status.json");
+        await File.WriteAllTextAsync(portfolioPath, "{}");
+        await File.WriteAllTextAsync(Path.Combine(_testDir, "trades.json"), """
+            {"trades":[
+                {"id":"before","strategyId":"strategy-1","openTime":"2026-07-05T08:59:59Z"},
+                {"id":"from","strategyId":"strategy-1","openTime":"2026-07-05T09:00:00Z","side":"SELL"},
+                {"id":"to","strategyId":"strategy-1","openTime":"2026-07-05T10:00:00Z","side":"buy"},
+                {"id":"after","strategyId":"strategy-1","openTime":"2026-07-05T10:00:01Z"},
+                {"id":"unrelated","strategyId":"strategy-2","openTime":"2026-07-05T09:30:00Z"}
+            ]}
+            """);
+        var (adapter, config) = CreateAdapter(portfolioPath);
+        (await adapter.ConnectAsync(config)).Success.Should().BeTrue();
+        var from = new DateTime(2026, 7, 5, 9, 0, 0, DateTimeKind.Utc);
+        var to = from.AddHours(1);
+
+        var bothBounds = await adapter.GetTradesAsync("strategy-1", from, to);
+        var fromOnly = await adapter.GetTradesAsync("strategy-1", from: from);
+        var toOnly = await adapter.GetTradesAsync("strategy-1", to: to);
+
+        bothBounds.Select(trade => (trade.ExternalId, trade.Side))
+            .Should().BeEquivalentTo(new[] { ("from", TradeSide.Sell), ("to", TradeSide.Buy) });
+        fromOnly.Select(trade => trade.ExternalId).Should().BeEquivalentTo(["from", "to", "after"]);
+        toOnly.Select(trade => trade.ExternalId).Should().BeEquivalentTo(["before", "from", "to"]);
+    }
+
     private (Mt4Adapter Adapter, PlatformConfig Config) CreateAdapter(string? filePath = null)
     {
         var config = new PlatformConfig

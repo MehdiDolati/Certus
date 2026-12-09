@@ -214,6 +214,19 @@ public class TradeTests
         trade.PnLPercent.Should().Be(20m);
     }
 
+    [Fact]
+    public void Close_WithZeroEntryFillPrice_Should_SetPnLPercentToZero()
+    {
+        var trade = new Trade(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            BtcUsd, TradeSide.Long, 100m, 10m);
+        trade.Open(CreateFilledOrder(trade.Id, 10m, 0m));
+
+        trade.Close(CreateFilledOrder(trade.Id, 10m, 120m));
+
+        trade.PnL.Should().Be(1200m);
+        trade.PnLPercent.Should().Be(0m);
+    }
+
     // --- IsOpen / IsClosed / IsWinning ---
 
     [Fact]
