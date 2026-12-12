@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <PinnedCoverletDirectory>$(Pkgcoverlet_collector)/build/netstandard2.0</PinnedCoverletDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="[6.0.4]" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
+    <InternalsVisibleTo Include="Certus.CoverageVerifier.Tests" />
+  </ItemGroup>
+
+  <!-- Use the collector's bundled engine and dependencies, not an independently resolved core or collector MSBuild targets. -->
+  <ItemGroup>
+    <Reference Include="coverlet.core" HintPath="$(PinnedCoverletDirectory)/coverlet.core.dll" Private="true" />
+    <Reference Include="Mono.Cecil" HintPath="$(PinnedCoverletDirectory)/Mono.Cecil.dll" Private="true" />
+    <Reference Include="Mono.Cecil.Rocks" HintPath="$(PinnedCoverletDirectory)/Mono.Cecil.Rocks.dll" Private="true" />
+    <Reference Include="Mono.Cecil.Pdb" HintPath="$(PinnedCoverletDirectory)/Mono.Cecil.Pdb.dll" Private="true" />
+    <Reference Include="Mono.Cecil.Mdb" HintPath="$(PinnedCoverletDirectory)/Mono.Cecil.Mdb.dll" Private="true" />
+    <Reference Include="Microsoft.Extensions.DependencyModel" HintPath="$(PinnedCoverletDirectory)/Microsoft.Extensions.DependencyModel.dll" Private="true" />
+    <Reference Include="Microsoft.Extensions.FileSystemGlobbing" HintPath="$(PinnedCoverletDirectory)/Microsoft.Extensions.FileSystemGlobbing.dll" Private="true" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(PinnedCoverletDirectory)/Newtonsoft.Json.dll" Private="true" />
+    <Reference Include="NuGet.Versioning" HintPath="$(PinnedCoverletDirectory)/NuGet.Versioning.dll" Private="true" />
+  </ItemGroup>
+
+</Project>

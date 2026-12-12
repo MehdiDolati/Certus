@@ -89,10 +89,26 @@ Before any production fix, record the [Test Mapping](../README.md#how-specs-map-
 
 ### Scoped coverage workflow (planned)
 
-The following workflow applies **after the T023 tooling has been implemented and tested**. The
-runner, collection profile, and reviewer-approved exception ledger do not exist as a verified
-gate yet. See the [scoped coverage contract](./contracts/scoped-coverage.md) for inputs and
-fail-closed behavior.
+The commands below apply once T025's production inventory audit passes and the T027 runner is
+verified. The scoped profile, empty exception ledger, and verifier exist, but the gate is not
+active. See the [scoped coverage contract](./contracts/scoped-coverage.md) for its inputs.
+
+**T023 test-first evidence**: The reviewer approved the written verifier and inventory fixtures.
+Against a no-op baseline, 35 assertions failed as expected and the independent native collector
+smoke test passed (36 executed, 0 skipped). This is not a passing verifier or a coverage result.
+
+**T025–T026 verification (2026-12-09)**: All 36 approved fixture cases passed in Release with no
+skips, including exact native probe parity and rejection of missing authored probes. The full
+solution restored and built with .NET SDK 10.0.404 (29 warnings, 0 errors).
+
+**Production inventory blocked**: The verifier's `inventory` command exited `2` on that Release
+build. It rejected all three production modules and emitted no verified inventory. The audit
+confirmed that [the `BacktestCompleted` initializers](../../src/Certus.Domain/Strategy/Events/BacktestCompleted.cs#L8-L9)
+have visible PDB points in the parameterless constructor at `IL_0000` and `IL_000b`, but no native
+line probes for that member. Coverlet 6.0.4 [skips compiler-generated constructors](https://github.com/coverlet-coverage/coverlet/blob/v6.0.4/src/coverlet.core/Instrumentation/Instrumenter.cs#L507-L514),
+including this constructor with project-authored logic. All six original DLL/PDB hashes were
+unchanged. The audit diagnostics are not coverage misses or exception candidates. T025 remains
+open, the ledger stays empty, and the runner and CI gate have not been enabled.
 
 1. From the repository root, restore and build the solution **once**. Capture the Release
    DLL/PDB identities and production source snapshot before running tests. Do not change the
@@ -122,7 +138,7 @@ fail-closed behavior.
    or any uncovered eligible point block the gate. Preserve the separate focused browser,
    direction-readiness, and SQL Server restart checks in steps 2 and 3. They do not add coverage
    without compatible instrumentation. Rerun required behavioral evidence if affected production
-   inputs changed or the earlier result is not applicable. T023 stays unchecked until all
+   inputs changed or the earlier result is not applicable. T031 stays unchecked until all
    requirements pass under v2.0.0.
 
 ### Historical per-suite evidence (not scoped verification)
